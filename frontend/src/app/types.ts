@@ -155,6 +155,7 @@ export interface RuntimeConfiguration {
   mappings: Record<string, string>;
   overrides?: Record<string, Record<string, string>>;
   activeApp?: string | null;
+  runningProcesses?: string[];
   codexLightbarEnabled?: boolean;
   microphone?: MicrophoneStatus;
   codexHook?: CodexHookRegistrationStatus;
@@ -186,7 +187,7 @@ export interface AutoSaveStatus {
 }
 
 export interface ShortcutCapturePayload {
-  status: "captured" | "cancelled";
+  status: "captured" | "cancelled" | "preview";
   shortcut: string | null;
 }
 
@@ -201,6 +202,7 @@ export type CommandType =
   | "updateSettings"
   | "resetDefaults"
   | "refreshIntegrations"
+  | "refreshRunningProcesses"
   | "refreshRc901a"
   | "clearRc901aSamples"
   | "startRc901aLearning"

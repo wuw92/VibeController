@@ -30,6 +30,8 @@ public sealed class WindowsShortcutCaptureHook : IShortcutCaptureHook
 
     public event Action<string>? ShortcutCaptured;
 
+    public event Action<string>? CapturePreview;
+
     public event Action? CaptureCancelled;
 
     public bool IsCapturing => Volatile.Read(ref _hookHandle) != IntPtr.Zero;
@@ -114,6 +116,10 @@ public sealed class WindowsShortcutCaptureHook : IShortcutCaptureHook
         {
             StopCore();
             _postNotification(() => CaptureCancelled?.Invoke());
+        }
+        else if (decision.Preview is { } preview)
+        {
+            _postNotification(() => CapturePreview?.Invoke(preview));
         }
 
         return decision.Swallow

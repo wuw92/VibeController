@@ -4,4 +4,5 @@ public interface IForegroundAppService
 {
     string? GetForegroundProcess();
     bool TryActivate(string processName);
+    IReadOnlyList<string> GetRunningProcesses() => [];
 }

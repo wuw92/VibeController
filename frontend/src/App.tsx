@@ -11,8 +11,14 @@ import { useConfigurationChanges } from "./app/useConfigurationChanges";
 export default function App() {
   const [state, setState] = useRuntimeState();
   const [page, setPage] = useState<AppPage>("dashboard");
+  const [selectedControl, setSelectedControl] = useState<string>();
   const { configuration, statuses, persistenceError, changeMapping, changeSettings, resetMapping,
     undoResetApp, undoReset } = useConfigurationChanges(state.configuration);
+
+  const openMappings = (control?: string) => {
+    setSelectedControl(control);
+    setPage("mapping");
+  };
 
   const toggleMapping = (enabled: boolean) => {
     setState((current) => ({ ...current, mappingEnabled: enabled }));
@@ -27,15 +33,26 @@ export default function App() {
   return (
     <AppShell page={page} onNavigate={setPage}>
       {persistenceError && <p className="configuration-persistence-error" role="alert">更改已生效，但未能自动保存：{persistenceError}</p>}
-      {page === "dashboard" && <Dashboard state={{ ...state, configuration }} onToggleMapping={toggleMapping} onToggleTestMode={toggleTestMode} onOpenMappings={() => setPage("mapping")} />}
+      {page === "dashboard" && (
+        <Dashboard
+          state={{ ...state, configuration }}
+          onToggleMapping={toggleMapping}
+          onToggleTestMode={toggleTestMode}
+          onOpenMappings={() => openMappings()}
+          onSelectControl={(control) => openMappings(control)}
+        />
+      )}
       {page === "mapping" && (
         <MappingEditor
           configuration={configuration}
+          controls={state.controls}
+          initialControl={selectedControl}
           saveStatus={statuses}
           onSave={changeMapping}
           onReset={resetMapping}
           undoResetApp={undoResetApp}
           onUndoReset={undoReset}
+          onRefreshProcesses={() => appBridge.send("refreshRunningProcesses", {})}
         />
       )}
       {page === "settings" && (

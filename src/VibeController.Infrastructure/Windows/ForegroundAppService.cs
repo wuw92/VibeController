@@ -72,6 +72,39 @@ public sealed class ForegroundAppService : IForegroundAppService
         }
     }
 
+    public IReadOnlyList<string> GetRunningProcesses()
+    {
+        var currentPid = Environment.ProcessId;
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var process in Process.GetProcesses())
+        {
+            using (process)
+            {
+                try
+                {
+                    if (process.Id == currentPid || process.MainWindowHandle == IntPtr.Zero)
+                    {
+                        continue;
+                    }
+
+                    var name = process.ProcessName.Trim().ToLowerInvariant();
+                    if (name.Length > 0)
+                    {
+                        names.Add(name);
+                    }
+                }
+                catch (System.ComponentModel.Win32Exception)
+                {
+                }
+                catch (InvalidOperationException)
+                {
+                }
+            }
+        }
+
+        return names.OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
 

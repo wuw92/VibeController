@@ -67,8 +67,10 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
         LastEventAt: null,
         ActiveSessionCount: 0);
     private Rc901aStatus _rc901aStatus = Rc901aStatus.Idle;
+    private IReadOnlyList<string> _runningProcesses = [];
 
     public event Action<string>? StateJsonReady;
+    public event Action<bool, string?>? StatusSummaryChanged;
 
     public ControllerRuntimeService(
         ISettingsStore settingsStore,
@@ -83,6 +85,7 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
         if (_shortcutCaptureHook is not null)
         {
             _shortcutCaptureHook.ShortcutCaptured += OnShortcutCaptured;
+            _shortcutCaptureHook.CapturePreview += OnShortcutCapturePreview;
             _shortcutCaptureHook.CaptureCancelled += OnShortcutCaptureCancelled;
         }
         var localDataDirectory = Path.Combine(
@@ -155,6 +158,7 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
                     case "setMappingEnabled":
                         _settings = _settings with { MappingEnabled = payload.GetProperty("enabled").GetBoolean() };
                         _stateDirty = true;
+                        StatusSummaryChanged?.Invoke(_settings.MappingEnabled, _activeApp);
                         await _settingsStore.SaveAsync(_settings, _cancellation.Token);
                         break;
                     case "setTestMode":
@@ -175,6 +179,10 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
                         break;
                     case "refreshIntegrations":
                         RefreshIntegrations();
+                        break;
+                    case "refreshRunningProcesses":
+                        _runningProcesses = _foregroundAppService.GetRunningProcesses();
+                        _stateDirty = true;
                         break;
                     case "refreshRc901a":
                         if (_rc901aAdapter is not null)
@@ -729,9 +737,9 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
         {
             ControllerType = controllerType,
             StartWithWindows = payload.GetProperty("startWithWindows").GetBoolean(),
-            DeadZone = payload.GetProperty("deadZone").GetSingle(),
-            MouseSpeed = payload.GetProperty("mouseSpeed").GetSingle() / 3.5f,
-            ScrollSpeed = payload.GetProperty("scrollSpeed").GetSingle() / 6.25f,
+            DeadZone = MathF.Round(payload.GetProperty("deadZone").GetSingle(), 2),
+            MouseSpeed = MathF.Round(payload.GetProperty("mouseSpeed").GetSingle() / 3.5f, 2),
+            ScrollSpeed = MathF.Round(payload.GetProperty("scrollSpeed").GetSingle() / 6.25f, 2),
             ActiveControllerIndex = payload.GetProperty("activeControllerIndex").GetInt32(),
             CodexLightbarEnabled = payload.TryGetProperty("codexLightbarEnabled", out var lightbarEnabled)
                 ? lightbarEnabled.GetBoolean()
@@ -859,9 +867,14 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
             && _settings.Overrides.TryGetKey(process, out var key) ? key : null;
         if (_activeApp == app && ReferenceEquals(_runtimeSettings, _settings)) return;
         _stateDirty = true;
+        var appChanged = _activeApp != app || _runtimeSettings is null;
         _activeApp = app;
         _runtimeSettings = _settings;
         _runtime?.UpdateProfile(app is null ? _settings.Profile : _settings.Profile.WithMappings(_settings.Overrides[app]));
+        if (appChanged)
+        {
+            StatusSummaryChanged?.Invoke(_settings.MappingEnabled, _activeApp);
+        }
     }
 
     private RecentActionPayload? BuildRecentAction(RuntimeTickResult result)
@@ -890,6 +903,7 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
     {
         var timestamp = DateTimeOffset.UtcNow;
         _microphoneStatus = _audioInputDetector.Detect();
+        _runningProcesses = _foregroundAppService.GetRunningProcesses();
         ConfigureCodexHooks();
 
         _codexActivity = _codexActivityStore.ReadStatus(timestamp);
@@ -972,7 +986,8 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
             BuildRc901aInputStatus(),
             _settings.Overrides.ToDictionary(pair => pair.Key, pair => FormatMappings(pair.Value)),
             _activeApp,
-            Interlocked.Read(ref _configurationRevision));
+            Interlocked.Read(ref _configurationRevision),
+            _runningProcesses);
     }
 
     private static IReadOnlyDictionary<string, string> FormatMappings(
@@ -1096,6 +1111,15 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
                 new ShortcutCapturePayload("captured", shortcut))));
     }
 
+    private void OnShortcutCapturePreview(string preview)
+    {
+        StateJsonReady?.Invoke(BridgeJson.Serialize(
+            new BridgeMessage<ShortcutCapturePayload>(
+                1,
+                "shortcutCapture",
+                new ShortcutCapturePayload("preview", preview))));
+    }
+
     private void OnShortcutCaptureCancelled()
     {
         StateJsonReady?.Invoke(BridgeJson.Serialize(
@@ -1110,6 +1134,7 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
         if (_shortcutCaptureHook is not null)
         {
             _shortcutCaptureHook.ShortcutCaptured -= OnShortcutCaptured;
+            _shortcutCaptureHook.CapturePreview -= OnShortcutCapturePreview;
             _shortcutCaptureHook.CaptureCancelled -= OnShortcutCaptureCancelled;
             _shortcutCaptureHook.Stop();
         }

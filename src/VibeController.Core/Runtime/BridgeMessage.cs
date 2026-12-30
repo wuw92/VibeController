@@ -45,7 +45,8 @@ public sealed record RuntimeConfigurationPayload(
     Rc901aInputStatus? Rc901aInput = null,
     IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? Overrides = null,
     string? ActiveApp = null,
-    long Revision = 0);
+    long Revision = 0,
+    IReadOnlyList<string>? RunningProcesses = null);
 
 public sealed record Rc901aInputStatus(
     IReadOnlyList<Rc901aInputBinding> Bindings,

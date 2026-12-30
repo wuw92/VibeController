@@ -12,9 +12,10 @@ interface DashboardProps {
   onToggleMapping(enabled: boolean): void;
   onToggleTestMode?(enabled: boolean): void;
   onOpenMappings?(): void;
+  onSelectControl?(control: string): void;
 }
 
-export function Dashboard({ state, onToggleMapping, onToggleTestMode, onOpenMappings }: DashboardProps) {
+export function Dashboard({ state, onToggleMapping, onToggleTestMode, onOpenMappings, onSelectControl }: DashboardProps) {
   const connected = state.connectionState === "connected";
   const execution = executionPresentation(state);
   const controllerType = state.configuration?.controllerType ?? "xbox";
@@ -22,7 +23,7 @@ export function Dashboard({ state, onToggleMapping, onToggleTestMode, onOpenMapp
 
   const app = state.configuration?.activeApp;
   const mappings = { ...state.configuration?.mappings, ...(app && state.configuration?.overrides?.[app]) };
-  const quickControls = presentation.controls.filter(({ key }) => mappings[key] && mappings[key] !== "none").slice(0, 7);
+  const quickControls = presentation.controls.filter(({ key }) => mappings[key] && mappings[key] !== "none").slice(0, 6);
   return (
     <main className="dashboard">
       <div className="dashboard-heading">
@@ -52,7 +53,7 @@ export function Dashboard({ state, onToggleMapping, onToggleTestMode, onOpenMapp
               ? `Windows HID · 数据包 ${state.packetNumber}`
               : `控制器 ${state.controllerIndex + 1} · 数据包 ${state.packetNumber}`}</span>
           </div>
-          <ControllerVisual controllerType={controllerType} controls={state.controls} />
+          <ControllerVisual controllerType={controllerType} controls={state.controls} onSelectControl={onSelectControl} />
           {!connected && (
             <div className="disconnect-overlay">
               <Unplug size={22} aria-hidden="true" />

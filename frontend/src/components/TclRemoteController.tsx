@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 
 interface TclRemoteControllerProps {
   controls: Record<string, number>;
+  onSelectControl?(control: string): void;
 }
 
 function pressed(controls: Record<string, number>, control: string) {
@@ -54,9 +55,11 @@ function controlTestId(control: string) {
 function RemoteHotspot({
   controls,
   definition,
+  onSelect,
 }: {
   controls: Record<string, number>;
   definition: RemoteHotspotDefinition;
+  onSelect?(control: string): void;
 }) {
   const isPressed = pressed(controls, definition.control);
   const style: CSSProperties = { left: definition.left, top: definition.top };
@@ -69,12 +72,15 @@ function RemoteHotspot({
       data-testid={controlTestId(definition.control)}
       data-pressed={isPressed}
       data-verified={definition.control !== "remotePower"}
+      data-interactive={onSelect ? "true" : undefined}
+      title={onSelect ? `${definition.label}（点击配置映射）` : undefined}
       style={style}
+      onClick={onSelect ? () => onSelect(definition.control) : undefined}
     />
   );
 }
 
-export function TclRemoteController({ controls }: TclRemoteControllerProps) {
+export function TclRemoteController({ controls, onSelectControl }: TclRemoteControllerProps) {
   return (
     <div
       className="tcl-remote-stage"
@@ -96,6 +102,7 @@ export function TclRemoteController({ controls }: TclRemoteControllerProps) {
               key={definition.control}
               controls={controls}
               definition={definition}
+              onSelect={onSelectControl}
             />
           ))}
         </div>
@@ -115,6 +122,9 @@ export function TclRemoteController({ controls }: TclRemoteControllerProps) {
                 data-testid={controlTestId(definition.control)}
                 data-pressed={isPressed}
                 data-verified="true"
+                data-interactive={onSelectControl ? "true" : undefined}
+                title={onSelectControl ? `${definition.label}（点击配置映射）` : undefined}
+                onClick={onSelectControl ? () => onSelectControl(definition.control) : undefined}
                 key={definition.control}
               >
                 <span>{definition.keycap}</span>

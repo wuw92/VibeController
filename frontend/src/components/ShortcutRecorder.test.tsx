@@ -63,6 +63,15 @@ describe("ShortcutRecorder", () => {
       emit({
         version: 1,
         type: "shortcutCapture",
+        payload: { status: "preview", shortcut: "Ctrl + Shift + ..." },
+      });
+    });
+    expect(input).toHaveValue("Ctrl + Shift + ...");
+
+    act(() => {
+      emit({
+        version: 1,
+        type: "shortcutCapture",
         payload: { status: "captured", shortcut: "Ctrl+Shift+Space" },
       });
     });

@@ -244,4 +244,11 @@ describe("Dashboard", () => {
     expect(screen.getByText("等待主机配置")).toBeInTheDocument();
     expect(screen.queryByText("删除上一个字符（Backspace）")).not.toBeInTheDocument();
   });
+
+  it("jumps to the clicked hotspot control on the controller graphic", () => {
+    const onSelectControl = vi.fn();
+    render(<Dashboard state={connectedState} onToggleMapping={vi.fn()} onSelectControl={onSelectControl} />);
+    fireEvent.click(screen.getByTestId("control-left-bumper"));
+    expect(onSelectControl).toHaveBeenCalledWith("leftShoulder");
+  });
 });

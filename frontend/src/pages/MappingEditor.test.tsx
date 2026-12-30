@@ -113,4 +113,39 @@ describe("MappingEditor", () => {
     fireEvent.keyDown(screen.getByLabelText("自定义快捷键"), { key: "F9" });
     expect(onSave).toHaveBeenCalledWith("", { remoteMic: "shortcut:F9" });
   });
+
+  it("auto-selects a control when pressed on the controller and flags duplicate bindings", () => {
+    const onRefreshProcesses = vi.fn();
+    const duplicateConfig: RuntimeConfiguration = {
+      ...configuration,
+      runningProcesses: ["chatgpt", "code"],
+      mappings: { x: "shortcut:Ctrl+K", a: "shortcut:Ctrl+K", b: "shortcut:Backspace" },
+    };
+    const { rerender } = render(
+      <MappingEditor
+        configuration={duplicateConfig}
+        controls={{ b: 0 }}
+        onSave={vi.fn()}
+        onReset={vi.fn()}
+        onRefreshProcesses={onRefreshProcesses}
+      />,
+    );
+
+    expect(screen.getByText("重复绑定：A 按键 也会触发该操作。")).toBeInTheDocument();
+
+    rerender(
+      <MappingEditor
+        configuration={duplicateConfig}
+        controls={{ b: 1 }}
+        onSave={vi.fn()}
+        onReset={vi.fn()}
+        onRefreshProcesses={onRefreshProcesses}
+      />,
+    );
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("B 按键");
+
+    fireEvent.click(screen.getByText("添加应用"));
+    expect(onRefreshProcesses).toHaveBeenCalledOnce();
+    expect(document.querySelectorAll("#running-processes-list option")).toHaveLength(3);
+  });
 });

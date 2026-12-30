@@ -3,7 +3,8 @@ namespace VibeController.Infrastructure.Windows;
 public readonly record struct ShortcutCaptureDecision(
     bool Swallow,
     string? CapturedShortcut = null,
-    bool Cancelled = false);
+    bool Cancelled = false,
+    string? Preview = null);
 
 public sealed class ShortcutCaptureProcessor
 {
@@ -60,16 +61,13 @@ public sealed class ShortcutCaptureProcessor
 
         if (IsModifier(vkCode))
         {
-            if (isKeyDown)
-            {
-                _pressedModifiers.Add(vkCode);
-            }
-            else
-            {
-                _pressedModifiers.Remove(vkCode);
-            }
+            var changed = isKeyDown
+                ? _pressedModifiers.Add(vkCode)
+                : _pressedModifiers.Remove(vkCode);
 
-            return new ShortcutCaptureDecision(Swallow: true);
+            return new ShortcutCaptureDecision(
+                Swallow: true,
+                Preview: changed ? FormatModifierPreview() : null);
         }
 
         if (!isKeyDown)
@@ -98,6 +96,16 @@ public sealed class ShortcutCaptureProcessor
 
         _pressedModifiers.Clear();
         return new ShortcutCaptureDecision(Swallow: true, CapturedShortcut: string.Join("+", parts));
+    }
+
+    private string FormatModifierPreview()
+    {
+        var parts = new List<string>(4);
+        if (HasControl()) parts.Add("Ctrl");
+        if (HasShift()) parts.Add("Shift");
+        if (HasAlt()) parts.Add("Alt");
+        if (HasWin()) parts.Add("Win");
+        return parts.Count == 0 ? string.Empty : $"{string.Join(" + ", parts)} + ...";
     }
 
     private bool HasControl() =>

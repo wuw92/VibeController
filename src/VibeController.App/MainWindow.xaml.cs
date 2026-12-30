@@ -84,12 +84,13 @@ public partial class MainWindow : Window
             Browser.CoreWebView2.NavigationStarting += OnNavigationStarting;
             Browser.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
             _runtime.StateJsonReady += OnStateJsonReady;
+            _runtime.StatusSummaryChanged += OnStatusSummaryChanged;
             Browser.Source = new Uri("https://app.vibecontroller/index.html");
-            await _runtime.StartAsync();
             _tray = new TrayIconService(
                 ShowWindow,
                 () => _ = _runtime.ToggleMappingAsync(),
                 ExitApplication);
+            await _runtime.StartAsync();
         }
         catch (Exception exception)
         {
@@ -129,6 +130,11 @@ public partial class MainWindow : Window
         });
     }
 
+    private void OnStatusSummaryChanged(bool mappingEnabled, string? activeApp)
+    {
+        _ = Dispatcher.InvokeAsync(() => _tray?.UpdateStatus(mappingEnabled, activeApp));
+    }
+
     private void ShowWindow()
     {
         Dispatcher.Invoke(() =>
@@ -154,6 +160,7 @@ public partial class MainWindow : Window
         try
         {
             _shortcutCaptureHook.Dispose();
+            _runtime.StatusSummaryChanged -= OnStatusSummaryChanged;
             _tray?.Dispose();
             _runtime.StateJsonReady -= OnStateJsonReady;
             await _runtime.DisposeAsync();

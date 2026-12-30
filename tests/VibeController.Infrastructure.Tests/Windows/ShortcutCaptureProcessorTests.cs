@@ -16,11 +16,13 @@ public sealed class ShortcutCaptureProcessorTests
         var ctrlDown = processor.Process(0xA2, isKeyDown: true, isInjected: false);
         Assert.True(ctrlDown.Swallow);
         Assert.Null(ctrlDown.CapturedShortcut);
+        Assert.Equal("Ctrl + ...", ctrlDown.Preview);
         Assert.False(ctrlDown.Cancelled);
 
         var shiftDown = processor.Process(0xA0, isKeyDown: true, isInjected: false);
         Assert.True(shiftDown.Swallow);
         Assert.Null(shiftDown.CapturedShortcut);
+        Assert.Equal("Ctrl + Shift + ...", shiftDown.Preview);
 
         var spaceDown = processor.Process(0x20, isKeyDown: true, isInjected: false);
         Assert.True(spaceDown.Swallow);
@@ -89,6 +91,15 @@ public sealed class ShortcutCaptureProcessorTests
         Assert.Equal(1, hook.StartCount);
         Assert.True(hook.IsCapturing);
 
+        hook.EmitPreview("Ctrl + Shift + ...");
+        using (var doc = JsonDocument.Parse(messages.Last()))
+        {
+            Assert.Equal("shortcutCapture", doc.RootElement.GetProperty("type").GetString());
+            var payload = doc.RootElement.GetProperty("payload");
+            Assert.Equal("preview", payload.GetProperty("status").GetString());
+            Assert.Equal("Ctrl + Shift + ...", payload.GetProperty("shortcut").GetString());
+        }
+
         hook.EmitCaptured("Alt+F12");
         using (var doc = JsonDocument.Parse(messages.Last()))
         {
@@ -114,6 +125,7 @@ public sealed class ShortcutCaptureProcessorTests
     private sealed class FakeShortcutCaptureHook : IShortcutCaptureHook
     {
         public event Action<string>? ShortcutCaptured;
+        public event Action<string>? CapturePreview;
         public event Action? CaptureCancelled;
         public bool IsCapturing { get; private set; }
         public int StartCount { get; private set; }
@@ -130,6 +142,8 @@ public sealed class ShortcutCaptureProcessorTests
             StopCount++;
             IsCapturing = false;
         }
+
+        public void EmitPreview(string preview) => CapturePreview?.Invoke(preview);
 
         public void EmitCaptured(string shortcut)
         {

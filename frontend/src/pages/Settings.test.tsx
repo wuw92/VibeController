@@ -270,13 +270,14 @@ describe("Settings", () => {
     expect(onCopyDiagnostics).toHaveBeenCalledOnce();
   });
 
-  it("shows the detected Windows dictation microphone and DualSense guidance", () => {
+  it("shows the detected Windows microphone inside diagnostics and hides DualSense lightbar for non-PS5", () => {
     const onRefreshIntegrations = vi.fn();
     render(
       <Settings
         onSave={vi.fn()}
         onCopyDiagnostics={vi.fn()}
         onRefreshIntegrations={onRefreshIntegrations}
+        initialValues={{ ...hostSettings, controllerType: "playStation5" }}
         microphone={{
           state: "available",
           defaultDeviceName: "Microphone Array (Laptop)",
@@ -287,26 +288,31 @@ describe("Settings", () => {
       />,
     );
 
+    fireEvent.click(screen.getByText("高级诊断"));
     expect(screen.getByText("Microphone Array (Laptop)")).toBeInTheDocument();
     expect(screen.getByText(/普通蓝牙连接未暴露 DualSense 麦克风/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "刷新检测" }));
     expect(onRefreshIntegrations).toHaveBeenCalledOnce();
   });
 
-  it("enables the Codex hook lightbar bridge explicitly", () => {
+  it("enables the Codex hook lightbar bridge only for PS5 DualSense", () => {
     const onSave = vi.fn();
     render(
       <Settings
         onSave={onSave}
         onCopyDiagnostics={vi.fn()}
+        initialValues={{ ...hostSettings, controllerType: "xbox" }}
         codexHook={{ enabled: false, installed: false, errorMessage: null }}
         codexActivity={{ state: "idle", lastEventAt: null, activeSessionCount: 0 }}
       />,
     );
 
+    expect(screen.queryByLabelText("使用 DualSense 灯条显示 Codex 状态")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("PS5 DualSense"));
     fireEvent.click(screen.getByLabelText("使用 DualSense 灯条显示 Codex 状态"));
 
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({
+      controllerType: "playStation5",
       codexLightbarEnabled: true,
     }));
     expect(screen.getByText("工作中")).toBeInTheDocument();

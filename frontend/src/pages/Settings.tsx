@@ -225,62 +225,73 @@ export function Settings({
           <SliderField label="滚动速度" value={values.scrollSpeed} min={10} max={100} onChange={(value) => update("scrollSpeed", value)} />
         </section>
 
-        <section className="settings-card integration-card">
-          <div className="integration-heading">
-            <div><h2>麦克风与灯条</h2></div>
-            <button className="quiet-button" type="button" onClick={onRefreshIntegrations} disabled={!onRefreshIntegrations}>
-              <RefreshCw size={14} />刷新检测
-            </button>
-          </div>
-
-          <div className="integration-status-grid">
-            <article className="integration-status-item" data-tone={microphone?.state === "error" ? "danger" : "info"}>
-              <span className="integration-icon" aria-hidden="true"><Mic2 size={18} /></span>
-              <div>
-                <span className="integration-kicker">当前麦克风</span>
-                <strong>{microphoneName}</strong>
-                {microphone?.state === "error" ? <small>{microphone.message}</small> : <details className="microphone-guide"><summary>使用说明</summary><small>{microphone?.message ?? "VibeController 只读取设备名称，不录音；Codex 继续负责听写。"}</small></details>}
-              </div>
-            </article>
-
-            <article className="integration-status-item" data-tone={microphone?.dualSenseMicrophoneAvailable ? "success" : "neutral"}>
-              <span className="integration-icon" aria-hidden="true"><Gamepad2 size={18} /></span>
-              <div>
-                <span className="integration-kicker">手柄麦克风</span>
-                <strong>{microphone?.dualSenseMicrophoneAvailable ? "已发现录音端点" : "当前不可用"}</strong>
-                <details className="microphone-guide"><summary>连接说明</summary><small>{microphone?.dualSenseMicrophoneAvailable
-                  ? "Codex 可在 Windows 选择该输入后使用原生听写。"
-                  : "普通蓝牙连接未暴露 DualSense 麦克风；Codex 将使用上方的 Windows 默认输入。"}</small></details>
-              </div>
-            </article>
-          </div>
-
-          <div className="lightbar-panel">
-            <label className="switch-row lightbar-switch">
-              <span>
-                <strong>使用 DualSense 灯条显示 Codex 状态</strong>
-                <small>跟随 Codex 的工作状态；首次使用需在 Codex 中确认信任。</small>
-              </span>
-              <input aria-label="使用 DualSense 灯条显示 Codex 状态" role="switch" aria-checked={values.codexLightbarEnabled} type="checkbox" checked={values.codexLightbarEnabled} onChange={(event) => update("codexLightbarEnabled", event.target.checked)} />
-            </label>
-            <div className="lightbar-meta">
-              <span className="hook-state" data-state={codexHook?.errorMessage ? "error" : codexHook?.installed ? "installed" : "off"}>
-                <Lightbulb size={14} />{hookLabel}
-              </span>
-              {values.codexLightbarEnabled && <div className="lightbar-legend" aria-label="灯条颜色含义">
-                <span><i data-color="working" />工作中</span>
-                <span><i data-color="attention" />等待操作</span>
-                <span><i data-color="completed" />已完成</span>
-              </div>}
+        {values.controllerType === "playStation5" && (
+          <section className="settings-card integration-card">
+            <div className="integration-heading">
+              <div><h2>DualSense 灯条联动</h2></div>
+              <button className="quiet-button" type="button" onClick={onRefreshIntegrations} disabled={!onRefreshIntegrations}>
+                <RefreshCw size={14} />刷新状态
+              </button>
             </div>
-            {codexHook?.errorMessage && <p className="integration-error">{codexHook.errorMessage}</p>}
-          </div>
-        </section>
+            <div className="lightbar-panel">
+              <label className="switch-row lightbar-switch">
+                <span>
+                  <strong>使用 DualSense 灯条显示 Codex 状态</strong>
+                  <small>跟随 Codex 的工作状态；首次使用需在 Codex 中确认信任。</small>
+                </span>
+                <input aria-label="使用 DualSense 灯条显示 Codex 状态" role="switch" aria-checked={values.codexLightbarEnabled} type="checkbox" checked={values.codexLightbarEnabled} onChange={(event) => update("codexLightbarEnabled", event.target.checked)} />
+              </label>
+              <div className="lightbar-meta">
+                <span className="hook-state" data-state={codexHook?.errorMessage ? "error" : codexHook?.installed ? "installed" : "off"}>
+                  <Lightbulb size={14} />{hookLabel}
+                </span>
+                {values.codexLightbarEnabled && <div className="lightbar-legend" aria-label="灯条颜色含义">
+                  <span><i data-color="working" />工作中</span>
+                  <span><i data-color="attention" />等待操作</span>
+                  <span><i data-color="completed" />已完成</span>
+                </div>}
+              </div>
+              {codexHook?.errorMessage && <p className="integration-error">{codexHook.errorMessage}</p>}
+            </div>
+          </section>
+        )}
 
         <details className="settings-card diagnostics-card">
           <summary>高级诊断</summary>
-          <p>复制当前版本、设备状态和运行配置，便于排查连接问题。</p>
-          <button className="quiet-button" type="button" onClick={onCopyDiagnostics}><Clipboard size={15} />复制诊断信息</button>
+          <div className="diagnostics-body">
+            <div className="integration-status-grid">
+              <article className="integration-status-item" data-tone={microphone?.state === "error" ? "danger" : "info"}>
+                <span className="integration-icon" aria-hidden="true"><Mic2 size={18} /></span>
+                <div>
+                  <span className="integration-label">系统默认麦克风</span>
+                  <strong>{microphoneName}</strong>
+                  <small>{microphone?.message ?? "VibeController 不录音，仅供排查语音输入设备。"}</small>
+                </div>
+              </article>
+
+              {values.controllerType === "playStation5" && (
+                <article className="integration-status-item" data-tone={microphone?.dualSenseMicrophoneAvailable ? "success" : "neutral"}>
+                  <span className="integration-icon" aria-hidden="true"><Gamepad2 size={18} /></span>
+                  <div>
+                    <span className="integration-label">手柄麦克风</span>
+                    <strong>{microphone?.dualSenseMicrophoneAvailable ? "已发现录音端点" : "当前不可用"}</strong>
+                    <small>{microphone?.dualSenseMicrophoneAvailable
+                      ? "可在 Windows 声音设置中选择该输入端点。"
+                      : "普通蓝牙连接未暴露 DualSense 麦克风，将使用系统默认输入。"}</small>
+                  </div>
+                </article>
+              )}
+            </div>
+            <div className="diagnostics-actions">
+              <p>复制当前版本、设备状态和运行配置，便于排查连接问题。</p>
+              <div className="page-actions">
+                <button className="quiet-button" type="button" onClick={onRefreshIntegrations} disabled={!onRefreshIntegrations}>
+                  <RefreshCw size={14} />刷新检测
+                </button>
+                <button className="quiet-button" type="button" onClick={onCopyDiagnostics}><Clipboard size={15} />复制诊断信息</button>
+              </div>
+            </div>
+          </div>
         </details>
       </fieldset>
 

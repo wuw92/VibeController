@@ -20,6 +20,7 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
     private readonly CodexActivityStore _codexActivityStore;
     private readonly CodexHookInstaller _codexHookInstaller;
     private readonly IRc901aRawInputSource? _rc901aRawInputSource;
+    private readonly IShortcutCaptureHook? _shortcutCaptureHook;
     private readonly object _rc901aLearningGate = new();
     private readonly Rc901aLearningSession _rc901aLearning = new();
     private bool _rc901aInputSubscribed;
@@ -81,13 +82,20 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
         IRc901aRawInputSource? rc901aRawInputSource = null,
         IForegroundAppService? foregroundAppService = null,
         IDeepSeekShortcutResolver? deepSeekShortcutResolver = null,
-        CodexShortcutResolver? codexShortcutResolver = null)
+        CodexShortcutResolver? codexShortcutResolver = null,
+        IShortcutCaptureHook? shortcutCaptureHook = null)
     {
         _settingsStore = settingsStore;
         _foregroundAppService = foregroundAppService ?? new CodexWindowService();
         _deepSeekShortcutResolver = deepSeekShortcutResolver ?? new DeepSeekShortcutResolver();
         _codexShortcutResolver = codexShortcutResolver ?? new CodexShortcutResolver();
         _rc901aRawInputSource = rc901aRawInputSource;
+        _shortcutCaptureHook = shortcutCaptureHook;
+        if (_shortcutCaptureHook is not null)
+        {
+            _shortcutCaptureHook.ShortcutCaptured += OnShortcutCaptured;
+            _shortcutCaptureHook.CaptureCancelled += OnShortcutCaptureCancelled;
+        }
         var localDataDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "VibeController");
@@ -199,6 +207,12 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
                         break;
                     case "resetRc901aLearnedBindings":
                         await ResetRc901aLearnedBindingsAsync();
+                        break;
+                    case "startShortcutCapture":
+                        _shortcutCaptureHook?.Start();
+                        break;
+                    case "stopShortcutCapture":
+                        _shortcutCaptureHook?.Stop();
                         break;
                 }
                 if (requestId is not null)
@@ -1157,8 +1171,32 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
     private IReadOnlyList<Rc901aInputBinding> GetEffectiveRc901aBindings() =>
         Rc901aInputBindings.CombineWithVerifiedDefaults(_settings.Rc901aLearnedBindings);
 
+    private void OnShortcutCaptured(string shortcut)
+    {
+        StateJsonReady?.Invoke(BridgeJson.Serialize(
+            new BridgeMessage<ShortcutCapturePayload>(
+                1,
+                "shortcutCapture",
+                new ShortcutCapturePayload("captured", shortcut))));
+    }
+
+    private void OnShortcutCaptureCancelled()
+    {
+        StateJsonReady?.Invoke(BridgeJson.Serialize(
+            new BridgeMessage<ShortcutCapturePayload>(
+                1,
+                "shortcutCapture",
+                new ShortcutCapturePayload("cancelled"))));
+    }
+
     public async ValueTask DisposeAsync()
     {
+        if (_shortcutCaptureHook is not null)
+        {
+            _shortcutCaptureHook.ShortcutCaptured -= OnShortcutCaptured;
+            _shortcutCaptureHook.CaptureCancelled -= OnShortcutCaptureCancelled;
+            _shortcutCaptureHook.Stop();
+        }
         UnsubscribeFromRc901aInput();
         _cancellation.Cancel();
         await FlushSettingsAsync();

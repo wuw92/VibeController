@@ -101,4 +101,25 @@ describe("AppBridge", () => {
       { version: 1, type: "resetRc901aLearnedBindings", payload: {} },
     ]);
   });
+
+  it("delivers shortcutCapture host messages to subscribers", () => {
+    const listeners = new Set<(event: MessageEvent) => void>();
+    const bridge = createAppBridge({
+      postMessage: vi.fn(),
+      addEventListener: (_type, listener) => { listeners.add(listener); },
+      removeEventListener: (_type, listener) => { listeners.delete(listener); },
+    });
+    const subscriber = vi.fn();
+    const unsubscribe = bridge.subscribe(subscriber);
+
+    const message = {
+      version: 1,
+      type: "shortcutCapture" as const,
+      payload: { status: "captured" as const, shortcut: "Ctrl+Alt+V" },
+    };
+    listeners.forEach((listener) => listener(new MessageEvent("message", { data: message })));
+
+    expect(subscriber).toHaveBeenCalledWith(message);
+    unsubscribe();
+  });
 });

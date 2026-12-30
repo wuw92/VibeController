@@ -13,6 +13,7 @@ public partial class MainWindow : Window
 {
     private readonly ControllerRuntimeService _runtime;
     private readonly WindowsRc901aRawInputSource _rc901aRawInput;
+    private readonly WindowsShortcutCaptureHook _shortcutCaptureHook;
     private HwndSource? _windowSource;
     private TrayIconService? _tray;
     private bool _exitRequested;
@@ -24,12 +25,26 @@ public partial class MainWindow : Window
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "VibeController");
         _rc901aRawInput = new WindowsRc901aRawInputSource();
+        _shortcutCaptureHook = new WindowsShortcutCaptureHook(
+            action =>
+            {
+                if (Dispatcher.CheckAccess()) action();
+                else Dispatcher.Invoke(action);
+            },
+            action => _ = Dispatcher.InvokeAsync(action));
         _runtime = new ControllerRuntimeService(
             new JsonSettingsStore(settingsDirectory),
-            _rc901aRawInput);
+            _rc901aRawInput,
+            shortcutCaptureHook: _shortcutCaptureHook);
         SourceInitialized += OnSourceInitialized;
         Loaded += OnLoaded;
+        Deactivated += OnDeactivated;
         Closing += OnClosing;
+    }
+
+    private void OnDeactivated(object? sender, EventArgs e)
+    {
+        _shortcutCaptureHook.Stop();
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -126,6 +141,7 @@ public partial class MainWindow : Window
 
     private void OnClosing(object? sender, CancelEventArgs e)
     {
+        _shortcutCaptureHook.Stop();
         if (_exitRequested) return;
         e.Cancel = true;
         Hide();
@@ -137,6 +153,7 @@ public partial class MainWindow : Window
         _exitRequested = true;
         try
         {
+            _shortcutCaptureHook.Dispose();
             _tray?.Dispose();
             _runtime.StateJsonReady -= OnStateJsonReady;
             await _runtime.DisposeAsync();

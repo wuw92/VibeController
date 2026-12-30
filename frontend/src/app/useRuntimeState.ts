@@ -47,7 +47,7 @@ export function useRuntimeState() {
     let pending: RuntimeStateUpdate | undefined;
     let frame: number | undefined;
     const unsubscribe = appBridge.subscribe((message) => {
-      if (message.type === "settingsPersistence") return;
+      if (message.type !== "runtimeState" && message.type !== "commandResult") return;
       const update = message.type === "commandResult" ? { configuration: message.payload.configuration } : message.payload;
       pending = mergeRuntimeUpdate(pending ?? {}, update);
       if (frame !== undefined) return;

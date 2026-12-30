@@ -12,6 +12,8 @@ public sealed record CommandResultPayload(string RequestId, bool Succeeded,
 
 public sealed record SettingsPersistencePayload(string? Error);
 
+public sealed record ShortcutCapturePayload(string Status, string? Shortcut = null);
+
 public sealed record RuntimeStatePayload(
     string ConnectionState,
     int ControllerIndex,

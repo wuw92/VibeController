@@ -198,8 +198,14 @@ export interface AutoSaveStatus {
   error?: string;
 }
 
+export interface ShortcutCapturePayload {
+  status: "captured" | "cancelled";
+  shortcut: string | null;
+}
+
 export type HostMessage = RuntimeStateMessage | { version: 1; type: "commandResult"; payload: CommandResult }
-  | { version: 1; type: "settingsPersistence"; payload: { error: string | null } };
+  | { version: 1; type: "settingsPersistence"; payload: { error: string | null } }
+  | { version: 1; type: "shortcutCapture"; payload: ShortcutCapturePayload };
 
 export type CommandType =
   | "setMappingEnabled"
@@ -215,6 +221,8 @@ export type CommandType =
   | "retryRc901aLearning"
   | "cancelRc901aLearning"
   | "resetRc901aLearnedBindings"
+  | "startShortcutCapture"
+  | "stopShortcutCapture"
   | "requestState";
 
 export interface BridgeCommand<TPayload = unknown> {

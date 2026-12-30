@@ -18,7 +18,7 @@ function isHostMessage(value: unknown): value is HostMessage {
   }
 
   const message = value as Partial<HostMessage>;
-  return message.version === 1 && ["runtimeState", "commandResult", "settingsPersistence"].includes(message.type ?? "") && !!message.payload;
+  return message.version === 1 && ["runtimeState", "commandResult", "settingsPersistence", "shortcutCapture"].includes(message.type ?? "") && !!message.payload;
 }
 
 export function createAppBridge(webview: WebViewLike): AppBridge {

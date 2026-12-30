@@ -5,7 +5,7 @@ import { ControllerVisual } from "../components/ControllerVisual";
 import { RecentAction } from "../components/RecentAction";
 import { StatusPill } from "../components/StatusPill";
 import { executionPresentation } from "../app/executionPresentation";
-import { getMappingDisplay } from "../app/mappingActions";
+import { mappingLabel } from "../app/mappingActions";
 
 interface DashboardProps {
   state: RuntimeStatePayload;
@@ -20,14 +20,16 @@ export function Dashboard({ state, onToggleMapping, onToggleTestMode, onOpenMapp
   const controllerType = state.configuration?.controllerType ?? "xbox";
   const presentation = getControllerPresentation(controllerType);
 
-  const quickControls = presentation.controls.filter(({ key }) => state.configuration?.mappings[key] && state.configuration.mappings[key] !== "none").slice(0, 7);
+  const app = state.configuration?.activeApp;
+  const mappings = { ...state.configuration?.mappings, ...(app && state.configuration?.overrides?.[app]) };
+  const quickControls = presentation.controls.filter(({ key }) => mappings[key] && mappings[key] !== "none").slice(0, 7);
   return (
     <main className="dashboard">
       <div className="dashboard-heading">
         <div>
           <h1>设备状态</h1>
           <p className="subtitle">
-            {state.configuration?.codexOnly === false ? "全局模式 · 使用 Codex 映射" : `前台自动切换 · ${state.configuration?.foregroundAgent === "deepSeekHarness" ? "DeepSeek Harness" : state.configuration?.foregroundAgent === "codex" ? "Codex" : "等待目标应用"}`}
+            {app ? `应用覆盖 · ${app}.exe` : presentation.subtitle}
           </p>
         </div>
         <div className="status-row" aria-label="运行状态">
@@ -66,7 +68,6 @@ export function Dashboard({ state, onToggleMapping, onToggleTestMode, onOpenMapp
               <span>映射控制</span>
               {connected ? <Bluetooth size={15} /> : <Radio size={15} />}
             </div>
-            {execution.label === "等待目标应用" && <p className="execution-note">普通输入等待目标应用前台；激活窗口和全局听写仍可用。</p>}
             <div className="control-buttons">
               <button className={state.mappingEnabled ? "quiet-button" : "primary-button"} type="button" onClick={() => onToggleMapping(!state.mappingEnabled)}>
                 {state.mappingEnabled ? <Pause size={15} /> : <Play size={15} />}
@@ -78,21 +79,17 @@ export function Dashboard({ state, onToggleMapping, onToggleTestMode, onOpenMapp
 
           <section className="side-card">
             <div className="side-card-label"><span>最近输入</span></div>
-            <RecentAction action={state.lastAction} recent={state.recentAction} configuration={state.configuration} />
+            <RecentAction action={state.lastAction} recent={state.recentAction} />
           </section>
 
           <section className="side-card">
-            <div className="side-card-label"><span>当前快捷操作</span><span>{state.configuration?.activeAgent === "deepSeekHarness" ? "DeepSeek Harness" : "Codex"}</span></div>
+            <div className="side-card-label"><span>当前快捷操作</span><span>{app ?? "全局"}</span></div>
             <div className="control-list">
               {!state.configuration && <p>等待主机配置</p>}
               {quickControls.map(({ key, keycap }) => {
-                const action = state.configuration?.mappings[key];
-                if (!action || action === "none") return null;
-                const mapping = getMappingDisplay(action,
-                  state.configuration?.agentShortcuts?.[state.configuration.activeAgent ?? "codex"]);
                 return <div className="control-row" key={key}>
                   <span className="keycap">{keycap}</span>
-                  <span className="control-row-description"><span>{mapping.label}</span>{mapping.shortcut && <small>{mapping.shortcut}</small>}</span>
+                  <span className="control-row-description">{mappingLabel(mappings[key])}</span>
                 </div>;
               })}
             </div>

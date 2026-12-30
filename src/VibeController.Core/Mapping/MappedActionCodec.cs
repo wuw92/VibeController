@@ -6,11 +6,11 @@ public static class MappedActionCodec
 {
     public static bool TryParse(string? name, out MappedAction action)
     {
-        if (name?.StartsWith("deepseek:", StringComparison.Ordinal) == true)
+        if (name?.StartsWith("activate:", StringComparison.Ordinal) == true)
         {
-            var commandId = name[9..];
-            action = new MappedAction(MappedActionKind.DeepSeekCommand, CommandId: commandId);
-            return !string.IsNullOrWhiteSpace(commandId);
+            var process = NormalizeProcess(name[9..]);
+            action = new(MappedActionKind.ActivateWindow, ProcessName: process);
+            return process is not null;
         }
         if (name?.StartsWith("shortcut:", StringComparison.Ordinal) == true)
         {
@@ -21,20 +21,6 @@ public static class MappedActionCodec
 
         var kind = name switch
         {
-            "dictation" => MappedActionKind.CodexDictation,
-            "send" => MappedActionKind.Send,
-            "cancel" => MappedActionKind.Cancel,
-            "commandPalette" => MappedActionKind.CommandPalette,
-            "previousChat" => MappedActionKind.PreviousChat,
-            "nextChat" => MappedActionKind.NextChat,
-            "previousRecentThread" => MappedActionKind.PreviousRecentThread,
-            "nextRecentThread" => MappedActionKind.NextRecentThread,
-            "previousTab" => MappedActionKind.PreviousTab,
-            "nextTab" => MappedActionKind.NextTab,
-            "increaseReasoning" => MappedActionKind.IncreaseReasoning,
-            "decreaseReasoning" => MappedActionKind.DecreaseReasoning,
-            "activateCodex" => MappedActionKind.ActivateCodex,
-            "activateDeepSeekHarness" => MappedActionKind.ActivateDeepSeekHarness,
             "mouseMove" => MappedActionKind.MouseMove,
             "mouseLeftClick" => MappedActionKind.MouseLeftClick,
             "mouseRightClick" => MappedActionKind.MouseRightClick,
@@ -50,21 +36,7 @@ public static class MappedActionCodec
 
     public static string Format(MappedAction action) => action.Kind switch
     {
-        MappedActionKind.DeepSeekCommand => $"deepseek:{action.CommandId}",
-        MappedActionKind.CodexDictation => "dictation",
-        MappedActionKind.Send => "send",
-        MappedActionKind.Cancel => "cancel",
-        MappedActionKind.CommandPalette => "commandPalette",
-        MappedActionKind.PreviousChat => "previousChat",
-        MappedActionKind.NextChat => "nextChat",
-        MappedActionKind.PreviousRecentThread => "previousRecentThread",
-        MappedActionKind.NextRecentThread => "nextRecentThread",
-        MappedActionKind.PreviousTab => "previousTab",
-        MappedActionKind.NextTab => "nextTab",
-        MappedActionKind.IncreaseReasoning => "increaseReasoning",
-        MappedActionKind.DecreaseReasoning => "decreaseReasoning",
-        MappedActionKind.ActivateCodex => "activateCodex",
-        MappedActionKind.ActivateDeepSeekHarness => "activateDeepSeekHarness",
+        MappedActionKind.ActivateWindow => $"activate:{action.ProcessName}",
         MappedActionKind.KeyboardShortcut =>
             $"shortcut:{FormatShortcut(action.Shortcut ?? new KeyboardShortcut())}",
         MappedActionKind.MouseMove => "mouseMove",
@@ -76,16 +48,19 @@ public static class MappedActionCodec
         _ => "none",
     };
 
+    public static string? NormalizeProcess(string name)
+    {
+        var process = name.Trim().ToLowerInvariant();
+        if (process.EndsWith(".exe", StringComparison.Ordinal)) process = process[..^4].TrimEnd();
+        return process is "" or "." or ".." || process.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+            ? null : process;
+    }
+
     private static KeyboardShortcut ParseShortcut(string text)
     {
         var parts = text.Split(
             '+',
-            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (parts.Length == 0)
-        {
-            return new KeyboardShortcut();
-        }
-
+            StringSplitOptions.TrimEntries);
         var modifiers = parts[..^1]
             .Select(part => part.ToLowerInvariant() switch
             {
@@ -95,9 +70,9 @@ public static class MappedActionCodec
                 "win" or "windows" or "meta" => KeyModifier.Windows,
                 _ => null,
             })
-            .Where(modifier => modifier.HasValue)
-            .Select(modifier => modifier!.Value);
-        return new KeyboardShortcut(parts[^1], modifiers);
+            .ToArray();
+        if (modifiers.Any(modifier => modifier is null)) return new KeyboardShortcut();
+        return new KeyboardShortcut(parts[^1], modifiers.Select(modifier => modifier!.Value).Distinct());
     }
 
     private static string FormatShortcut(KeyboardShortcut shortcut) => string.Join(

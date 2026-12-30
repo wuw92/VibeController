@@ -1,13 +1,5 @@
 export type ConnectionState = "unknown" | "connected" | "disconnected";
 export type ControllerType = "xbox" | "playStation5" | "tclRc901a";
-export type AgentTarget = "codex" | "deepSeekHarness";
-export interface AgentShortcutOption {
-  value: string;
-  label: string;
-  shortcut: string | null;
-  source: "default" | "custom" | "fixed" | "error";
-  message: string | null;
-}
 export type MicrophoneDetectionState = "available" | "noDevices" | "error";
 export type CodexActivityState = "idle" | "working" | "needsAttention" | "completed";
 export type Rc901aConnectionState =
@@ -147,9 +139,8 @@ export interface RuntimeStatePayload {
 export interface RecentActionInfo {
   control: string;
   action: string | null;
-  status: "dispatched" | "blocked" | "failed" | "test" | "paused" | "unmapped";
+  status: "dispatched" | "failed" | "test" | "paused" | "unmapped";
   message: string | null;
-  agent: AgentTarget;
   controllerType: ControllerType;
 }
 
@@ -157,17 +148,13 @@ export interface RuntimeConfiguration {
   revision?: number;
   controllerType: ControllerType;
   activeControllerIndex: number;
-  codexOnly: boolean;
-  dictationShortcut: string;
   mouseSpeed: number;
   scrollSpeed: number;
   deadZone: number;
   startWithWindows: boolean;
   mappings: Record<string, string>;
-  agentMappings?: Record<AgentTarget, Record<string, string>>;
-  activeAgent?: AgentTarget;
-  foregroundAgent?: AgentTarget | null;
-  agentShortcuts?: Record<AgentTarget, AgentShortcutOption[]>;
+  overrides?: Record<string, Record<string, string>>;
+  activeApp?: string | null;
   codexLightbarEnabled?: boolean;
   microphone?: MicrophoneStatus;
   codexHook?: CodexHookRegistrationStatus;

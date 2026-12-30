@@ -20,8 +20,6 @@ public sealed class BridgeMessageTests
         var configuration = new RuntimeConfigurationPayload(
             ControllerType.PlayStation5,
             ActiveControllerIndex: 0,
-            CodexOnly: true,
-            DictationShortcut: "Ctrl+Alt+Shift+F12",
             MouseSpeed: 50,
             ScrollSpeed: 50,
             DeadZone: 0.12f,
@@ -60,8 +58,6 @@ public sealed class BridgeMessageTests
         var configuration = new RuntimeConfigurationPayload(
             ControllerType.TclRc901a,
             ActiveControllerIndex: 0,
-            CodexOnly: true,
-            DictationShortcut: "Ctrl+Alt+Shift+F12",
             MouseSpeed: 50,
             ScrollSpeed: 50,
             DeadZone: 0.12f,
@@ -124,8 +120,6 @@ public sealed class BridgeMessageTests
         var configuration = new RuntimeConfigurationPayload(
             ControllerType.TclRc901a,
             ActiveControllerIndex: 0,
-            CodexOnly: true,
-            DictationShortcut: "Ctrl+Alt+Shift+F12",
             MouseSpeed: 50,
             ScrollSpeed: 50,
             DeadZone: 0.12f,
@@ -203,8 +197,6 @@ public sealed class BridgeMessageTests
         var configuration = new RuntimeConfigurationPayload(
             ControllerType.PlayStation5,
             ActiveControllerIndex: 0,
-            CodexOnly: true,
-            DictationShortcut: "Ctrl+Alt+Shift+F12",
             MouseSpeed: 50,
             ScrollSpeed: 50,
             DeadZone: 0.12f,

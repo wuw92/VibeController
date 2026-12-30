@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using VibeController.Core.Devices;
 using VibeController.Core.Domain;
@@ -13,6 +14,7 @@ public sealed class JsonSettingsStore : ISettingsStore
     private readonly JsonSerializerOptions _options = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Converters = { new JsonStringEnumConverter() },
     };
 
@@ -33,12 +35,20 @@ public sealed class JsonSettingsStore : ISettingsStore
         try
         {
             await using var stream = File.OpenRead(SettingsPath);
-            var settings = await JsonSerializer.DeserializeAsync<AppSettings>(
-                               stream,
-                               _options,
-                               cancellationToken)
-                           ?? AppSettings.CreateDefault();
-            return MigrateLegacyDefaults(settings);
+            var root = await JsonNode.ParseAsync(stream, new JsonNodeOptions { PropertyNameCaseInsensitive = true },
+                cancellationToken: cancellationToken) as JsonObject
+                ?? throw new JsonException("配置必须是对象");
+            var legacy = !root.ContainsKey("overrides");
+            var profile = root["profile"];
+            if (legacy) root.Remove("profile");
+            var settings = root.Deserialize<AppSettings>(_options) ?? throw new JsonException();
+            if (legacy)
+                settings = Migrate(settings, profile, root);
+            else if (settings.Overrides is null || settings.Profile?.Mappings is null)
+                throw new JsonException("缺少映射配置");
+            else
+                settings = settings with { Overrides = settings.Overrides.WithComparers(StringComparer.OrdinalIgnoreCase) };
+            return settings with { Rc901aLearnedBindings = Rc901aInputBindings.NormalizeLearned(settings.Rc901aLearnedBindings) };
         }
         catch (JsonException)
         {
@@ -49,162 +59,82 @@ public sealed class JsonSettingsStore : ISettingsStore
         }
     }
 
-    private static AppSettings MigrateLegacyDefaults(AppSettings settings)
+    private AppSettings Migrate(AppSettings settings, JsonNode? profile, JsonObject root)
     {
-        var result = settings;
-        if (string.Equals(settings.DictationShortcut.Key, "D", StringComparison.OrdinalIgnoreCase) &&
-            settings.DictationShortcut.Modifiers.SequenceEqual(
-                [KeyModifier.Control, KeyModifier.Shift]))
+        var voice = root["dictationShortcut"]?.Deserialize<KeyboardShortcut>(_options);
+        var guarded = root["codexOnly"]?.Deserialize<bool>() == true;
+        var global = new Dictionary<ControllerControl, MappedAction>();
+        var codex = new Dictionary<ControllerControl, MappedAction>();
+        var deepSeek = new Dictionary<ControllerControl, MappedAction>();
+        Read(profile, codex, primary: true);
+        Read(root["deepSeekHarnessProfile"], deepSeek, primary: false);
+        return settings.WithMappings(null, global)
+            .WithMappings("chatgpt", codex)
+            .WithMappings("deepseek harness", deepSeek);
+
+        void Read(JsonNode? source, Dictionary<ControllerControl, MappedAction> local, bool primary)
         {
-            result = result with
+            if (source is not JsonObject obj || obj["mappings"] is not JsonObject mappings) return;
+            foreach (var (name, node) in mappings)
             {
-                DictationShortcut = new KeyboardShortcut(
-                    "F12",
-                    [KeyModifier.Control, KeyModifier.Alt, KeyModifier.Shift]),
-            };
-        }
+                if (node is not JsonObject entry || !Enum.TryParse<ControllerControl>(name, true, out var key) ||
+                    !Enum.IsDefined(key)) continue;
+                var kind = entry["kind"]?.ToString();
+                MappedAction action;
+                if (kind == "KeyboardShortcut" && entry["shortcut"]?.Deserialize<KeyboardShortcut>(_options) is { Key.Length: > 0 } shortcut)
+                    action = new(MappedActionKind.KeyboardShortcut, shortcut);
+                else if (kind == "CodexDictation")
+                    action = voice is { Key.Length: > 0 } ? new(MappedActionKind.KeyboardShortcut, voice)
+                        : settings.Profile.Mappings[ControllerControl.X];
+                else if (Enum.TryParse<MappedActionKind>(kind, out var primitive) && Enum.IsDefined(primitive)
+                    && primitive is not (MappedActionKind.KeyboardShortcut or MappedActionKind.ActivateWindow))
+                    action = new(primitive);
+                else if (!MappedActionCodec.TryParse(LegacyBinding(kind, entry["commandId"]?.ToString()), out action))
+                    continue;
 
-        var profile = result.Profile;
-        var hasSemanticRightStickMapping = RightStickControls.Any(
-            profile.Mappings.ContainsKey);
-        var hasLegacyScroll = profile.TryGetAction(
-                                  ControllerControl.RightStickY,
-                                  out var rightStickY) &&
-                              rightStickY.Kind == MappedActionKind.MouseScroll;
-        if (!hasSemanticRightStickMapping && hasLegacyScroll)
-        {
-            profile = MapRightStickToArrowKeys(profile);
+                var target = primary && (!guarded || kind is "CodexDictation" or "ActivateCodex" or "ActivateDeepSeekHarness")
+                    ? global : local;
+                target[key] = action;
+            }
         }
-
-        if (MatchesPreviousRightStickDefaults(profile))
-        {
-            profile = MapRightStickToArrowKeys(profile);
-        }
-
-        if (profile.TryGetAction(ControllerControl.B, out var bAction) &&
-            bAction.Kind == MappedActionKind.Cancel)
-        {
-            profile = profile.WithMapping(
-                ControllerControl.B,
-                Shortcut("Backspace"));
-        }
-
-        if (IsShortcut(profile, ControllerControl.DPadLeft, "ArrowLeft"))
-        {
-            profile = profile.WithMapping(
-                ControllerControl.DPadLeft,
-                new MappedAction(MappedActionKind.DecreaseReasoning));
-        }
-
-        if (IsShortcut(profile, ControllerControl.DPadRight, "ArrowRight"))
-        {
-            profile = profile.WithMapping(
-                ControllerControl.DPadRight,
-                new MappedAction(MappedActionKind.IncreaseReasoning));
-        }
-
-        profile = AddMappingIfMissing(
-            profile,
-            ControllerControl.TouchpadX,
-            new MappedAction(MappedActionKind.MouseMove));
-        profile = AddMappingIfMissing(
-            profile,
-            ControllerControl.TouchpadY,
-            new MappedAction(MappedActionKind.MouseMove));
-        profile = AddMappingIfMissing(
-            profile,
-            ControllerControl.TouchpadButton,
-            new MappedAction(MappedActionKind.MouseLeftClick));
-        var defaults = DefaultProfileFactory.Create();
-        foreach (var control in RemoteControls)
-        {
-            profile = AddMappingIfMissing(
-                profile,
-                control,
-                defaults.Mappings[control]);
-        }
-        result = result with
-        {
-            Profile = profile,
-            Rc901aLearnedBindings = Rc901aInputBindings.NormalizeLearned(
-                result.Rc901aLearnedBindings),
-        };
-
-        return result;
     }
 
-    private static MappingProfile AddMappingIfMissing(
-        MappingProfile profile,
-        ControllerControl control,
-        MappedAction action) => profile.Mappings.ContainsKey(control)
-        ? profile
-        : profile.WithMapping(control, action);
-
-    private static readonly ControllerControl[] RightStickControls =
-    [
-        ControllerControl.RightStickLeft,
-        ControllerControl.RightStickRight,
-        ControllerControl.RightStickUp,
-        ControllerControl.RightStickDown,
-    ];
-
-    private static readonly ControllerControl[] RemoteControls =
-        Enum.GetValues<ControllerControl>()
-            .Where(control => control.ToString().StartsWith(
-                "Remote",
-                StringComparison.Ordinal))
-            .ToArray();
-
-    private static bool MatchesPreviousRightStickDefaults(MappingProfile profile)
+    private static string? LegacyBinding(string? kind, string? command) => kind switch
     {
-        if (!profile.TryGetAction(ControllerControl.RightStickLeft, out var left) ||
-            !profile.TryGetAction(ControllerControl.RightStickRight, out var right) ||
-            !profile.TryGetAction(ControllerControl.RightStickUp, out var up) ||
-            !profile.TryGetAction(ControllerControl.RightStickDown, out var down))
+        "ActivateCodex" => "activate:chatgpt",
+        "ActivateDeepSeekHarness" => "activate:deepseek harness",
+        "Send" => "shortcut:Enter",
+        "Cancel" => "shortcut:Escape",
+        "CommandPalette" => "shortcut:Ctrl+K",
+        "PreviousChat" => "shortcut:Ctrl+Shift+[",
+        "NextChat" => "shortcut:Ctrl+Shift+]",
+        "PreviousRecentThread" or "PreviousTab" => "shortcut:Ctrl+Shift+Tab",
+        "NextRecentThread" or "NextTab" => "shortcut:Ctrl+Tab",
+        "DeepSeekCommand" => command switch
         {
-            return false;
-        }
-
-        var legacyModelLayout =
-            left.Kind == MappedActionKind.PreviousModel &&
-            right.Kind == MappedActionKind.NextModel &&
-            up.Kind == MappedActionKind.IncreaseReasoning &&
-            down.Kind == MappedActionKind.DecreaseReasoning;
-        var verticalReasoningLayout =
-            left.Kind == MappedActionKind.DecreaseReasoning &&
-            right.Kind == MappedActionKind.IncreaseReasoning &&
-            up.Kind == MappedActionKind.IncreaseReasoning &&
-            down.Kind == MappedActionKind.DecreaseReasoning;
-        var directionalScrollLayout =
-            left.Kind == MappedActionKind.DecreaseReasoning &&
-            right.Kind == MappedActionKind.IncreaseReasoning &&
-            up.Kind == MappedActionKind.MouseScrollUp &&
-            down.Kind == MappedActionKind.MouseScrollDown;
-
-        return legacyModelLayout || verticalReasoningLayout || directionalScrollLayout;
-    }
-
-    private static MappingProfile MapRightStickToArrowKeys(MappingProfile profile) =>
-        profile
-            .WithMapping(ControllerControl.RightStickLeft, Shortcut("ArrowLeft"))
-            .WithMapping(ControllerControl.RightStickRight, Shortcut("ArrowRight"))
-            .WithMapping(ControllerControl.RightStickUp, Shortcut("ArrowUp"))
-            .WithMapping(ControllerControl.RightStickDown, Shortcut("ArrowDown"))
-            .WithMapping(ControllerControl.RightStickX, new(MappedActionKind.None))
-            .WithMapping(ControllerControl.RightStickY, new(MappedActionKind.None));
-
-    private static bool IsShortcut(
-        MappingProfile profile,
-        ControllerControl control,
-        string key) =>
-        profile.TryGetAction(control, out var action) &&
-        action.Kind == MappedActionKind.KeyboardShortcut &&
-        action.Shortcut is { } shortcut &&
-        string.Equals(shortcut.Key, key, StringComparison.OrdinalIgnoreCase) &&
-        shortcut.Modifiers.IsEmpty;
-
-    private static MappedAction Shortcut(string key) =>
-        new(MappedActionKind.KeyboardShortcut, new KeyboardShortcut(key));
+            "fixed.send" => "shortcut:Enter",
+            "session.new" => "shortcut:Ctrl+N",
+            "session.search" => "shortcut:Ctrl+K",
+            "settings.open" => "shortcut:Ctrl+,",
+            "shortcuts.open" => "shortcut:Ctrl+/",
+            "sidebar.left.toggle" => "shortcut:Ctrl+B",
+            "sidebar.right.toggle" => "shortcut:Ctrl+Alt+B",
+            "workspace.files" => "shortcut:Ctrl+P",
+            "terminal.new" => "shortcut:Ctrl+`",
+            "browser.new" => "shortcut:Ctrl+T",
+            "workspace.add" => "shortcut:Ctrl+O",
+            "workspace.openLocal" => "shortcut:Ctrl+Alt+O",
+            "session.rename" => "shortcut:Ctrl+Alt+G",
+            "session.fork" => "shortcut:Ctrl+Alt+F",
+            "session.archive" => "shortcut:Ctrl+Shift+A",
+            "pane.split" => "shortcut:Ctrl+\\",
+            "pane.fullscreen.toggle" => "shortcut:Ctrl+Alt+Enter",
+            "page.close" => "shortcut:Ctrl+W",
+            "page.refresh" => "shortcut:Ctrl+R",
+            _ => null,
+        },
+        _ => null,
+    };
 
     public async Task SaveAsync(
         AppSettings settings,

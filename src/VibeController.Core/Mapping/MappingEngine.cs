@@ -46,7 +46,8 @@ public sealed class MappingEngine
     }
 
     public static bool AllowsAction(ControllerControl control, MappedActionKind kind) =>
-        !ContinuousControls.Contains(control) || kind is MappedActionKind.MouseMove or MappedActionKind.MouseScroll or MappedActionKind.None;
+        kind == MappedActionKind.None ||
+        ContinuousControls.Contains(control) == (kind is MappedActionKind.MouseMove or MappedActionKind.MouseScroll);
 
     private static bool IsRepeatableAction(MappedActionKind kind) => kind is
         MappedActionKind.KeyboardShortcut or

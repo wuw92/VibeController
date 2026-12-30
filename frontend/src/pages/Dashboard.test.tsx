@@ -39,22 +39,33 @@ const photographedRemoteControls = [
 
 describe("Dashboard", () => {
   it("shows controller input on the left and its operation on the right", () => {
-    const configuration = { controllerType: "xbox" as const, activeControllerIndex: 0, codexOnly: false,
-      dictationShortcut: "F12", mouseSpeed: 50, scrollSpeed: 50, deadZone: .12, startWithWindows: false,
-      mappings: { a: "send" } };
+    const configuration = { controllerType: "xbox" as const, activeControllerIndex: 0,
+      mouseSpeed: 50, scrollSpeed: 50, deadZone: .12, startWithWindows: false,
+      mappings: { a: "shortcut:Enter" } };
     const { container } = render(<Dashboard state={{ ...connectedState, configuration }} onToggleMapping={() => {}} />);
     const row = container.querySelector(".control-row")!;
     expect(row.children[0]).toHaveClass("keycap");
     expect(row.children[0]).toHaveTextContent("A");
-    expect(row.children[1]).toHaveTextContent("发送消息");
+    expect(row.children[1]).toHaveTextContent("键盘：Enter");
   });
 
-  it("shows waiting and test states instead of claiming execution is enabled", () => {
-    const configuration = { controllerType: "xbox" as const, activeControllerIndex: 0, codexOnly: true,
-      dictationShortcut: "F12", mouseSpeed: 50, scrollSpeed: 50, deadZone: .12, startWithWindows: false,
-      mappings: {}, foregroundAgent: null };
+  it("shows inherited keys and explicit overrides for the active process", () => {
+    const configuration = { controllerType: "xbox" as const, activeControllerIndex: 0,
+      mouseSpeed: 50, scrollSpeed: 50, deadZone: .12, startWithWindows: false,
+      mappings: { x: "shortcut:F12", a: "shortcut:Enter", b: "shortcut:Backspace" },
+      activeApp: "editor", overrides: { editor: { x: "none", a: "shortcut:F8" } } };
+    render(<Dashboard state={{ ...connectedState, configuration }} onToggleMapping={vi.fn()} />);
+    expect(screen.getByText("键盘：F8")).toBeInTheDocument();
+    expect(screen.getByText("键盘：Backspace")).toBeInTheDocument();
+    expect(screen.queryByText("键盘：F12")).not.toBeInTheDocument();
+  });
+
+  it("allows global execution unless testing", () => {
+    const configuration = { controllerType: "xbox" as const, activeControllerIndex: 0,
+      mouseSpeed: 50, scrollSpeed: 50, deadZone: .12, startWithWindows: false,
+      mappings: {}, activeApp: null };
     const { rerender } = render(<Dashboard state={{ ...connectedState, configuration }} onToggleMapping={() => {}} />);
-    expect(screen.getByText("等待目标应用")).toBeInTheDocument();
+    expect(screen.getByText("映射可执行")).toBeInTheDocument();
     rerender(<Dashboard state={{ ...connectedState, configuration, testMode: true }} onToggleMapping={() => {}} />);
     expect(screen.getByText("测试中：仅检测输入")).toBeInTheDocument();
     expect(screen.queryByText("映射可执行")).not.toBeInTheDocument();
@@ -88,8 +99,6 @@ describe("Dashboard", () => {
           configuration: {
             controllerType: "playStation5",
             activeControllerIndex: 0,
-            codexOnly: true,
-            dictationShortcut: "Ctrl+Alt+Shift+F12",
             mouseSpeed: 50,
             scrollSpeed: 50,
             deadZone: 0.12,
@@ -130,8 +139,6 @@ describe("Dashboard", () => {
           configuration: {
             controllerType: "tclRc901a",
             activeControllerIndex: 0,
-            codexOnly: true,
-            dictationShortcut: "Ctrl+Alt+Shift+F12",
             mouseSpeed: 50,
             scrollSpeed: 50,
             deadZone: 0.12,
@@ -169,7 +176,7 @@ describe("Dashboard", () => {
     expect(screen.getByTestId("control-remote-picture-mode")).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "遥控器侧边按键" })).toBeInTheDocument();
     expect(screen.getByText(
-      "前台自动切换 · 等待目标应用",
+      "全局",
     )).toBeInTheDocument();
     expect(screen.getByText("Windows HID")).toBeInTheDocument();
     expect(screen.getByText("22 键自动就绪")).toBeInTheDocument();
@@ -185,8 +192,6 @@ describe("Dashboard", () => {
           configuration: {
             controllerType: "tclRc901a",
             activeControllerIndex: 0,
-            codexOnly: true,
-            dictationShortcut: "Ctrl+Alt+Shift+F12",
             mouseSpeed: 50,
             scrollSpeed: 50,
             deadZone: 0.12,

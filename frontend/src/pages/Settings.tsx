@@ -16,13 +16,11 @@ import type {
 
 export interface SettingsValues {
   controllerType: ControllerType;
-  codexOnly: boolean;
   startWithWindows: boolean;
   deadZone: number;
   mouseSpeed: number;
   scrollSpeed: number;
   activeControllerIndex: number;
-  dictationShortcut: string;
   codexLightbarEnabled: boolean;
 }
 
@@ -175,7 +173,7 @@ export function Settings({
                   <span><Radio size={14} />{rc901a?.subscribedCharacteristicCount ?? 0} 个数据通道</span>
                 </div>
                 <p className="rc901a-message">{rc901a?.message ?? "VibeController 会查找已配对的遥控器。"}</p>
-                <p className="rc901a-guidance">{rc901aPairingInstruction} 专用驱动连接后，22 个已验证按键会自动就绪，无需逐键学习。麦克风键可在映射后触发 Codex 听写；遥控器自身音频暂未启用。</p>
+                <p className="rc901a-guidance">{rc901aPairingInstruction} 专用驱动连接后，22 个已验证按键会自动就绪，无需逐键学习。麦克风键可绑定语音快捷键；遥控器自身音频暂未启用。</p>
 
                 <div className="rc901a-actions">
                   <button className="quiet-button" type="button" onClick={onRefreshRc901a} disabled={!onRefreshRc901a}><RefreshCw size={14} />重新连接</button>
@@ -214,10 +212,6 @@ export function Settings({
 
         <section className="settings-card">
           <h2>使用方式</h2>
-          <label className="switch-row">
-            <span><strong>仅在目标应用前台时执行</strong><small>识别 Codex / DeepSeek Harness 并切换映射；关闭后全局使用 Codex 映射。</small></span>
-            <input aria-label="仅在目标应用前台时执行" role="switch" aria-checked={values.codexOnly} type="checkbox" checked={values.codexOnly} onChange={(event) => update("codexOnly", event.target.checked)} />
-          </label>
           <label className="switch-row">
             <span><strong>登录 Windows 后自动启动</strong><small>后台等待手柄连接，可随时从托盘打开。</small></span>
             <input aria-label="登录 Windows 后自动启动" role="switch" aria-checked={values.startWithWindows} type="checkbox" checked={values.startWithWindows} onChange={(event) => update("startWithWindows", event.target.checked)} />

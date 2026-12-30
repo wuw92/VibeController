@@ -1,111 +1,119 @@
-import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, RotateCcw } from "lucide-react";
-import { ActionPicker } from "../components/ActionPicker";
-import { codexShortcutActions, getMappingDisplay } from "../app/mappingActions";
+import { useState } from "react";
+import { RotateCcw } from "lucide-react";
+import { actionOptions, axes, mappingLabel } from "../app/mappingActions";
+import { getControllerPresentation } from "../app/controllerPresentation";
+import type { AutoSaveStatus, RuntimeConfiguration } from "../app/types";
 import { AutoSaveFeedback } from "../components/AutoSaveFeedback";
 import { ShortcutRecorder } from "../components/ShortcutRecorder";
-import { getControllerPresentation } from "../app/controllerPresentation";
-import type { AgentShortcutOption, AgentTarget, AutoSaveStatus, ControllerType } from "../app/types";
-
-export type MappingValues = Record<string, string>;
-
-const exclusiveActions = new Set(["dictation", "send", "cancel", "commandPalette", "previousChat", "nextChat", "activateCodex"]);
-const sourceLabels = { custom: "自定义", default: "应用默认", fixed: "应用固定", error: "读取失败" };
 
 interface MappingEditorProps {
-  agent?: AgentTarget;
-  shortcutOptions?: AgentShortcutOption[];
-  onAgentChange?(agent: AgentTarget): void;
-  codexOnly?: boolean;
-  controllerType?: ControllerType;
-  onSave(values: MappingValues): void;
-  onReset(): void;
-  onResetControl?(control: string): void;
+  configuration?: RuntimeConfiguration;
+  onSave(app: string, changes: Record<string, string>): void;
+  onReset(app: string, control?: string): void;
+  undoResetApp?: string;
   onUndoReset?(): void;
-  initialValues?: MappingValues;
-  saveStatus?: AutoSaveStatus;
+  saveStatus?: Record<string, AutoSaveStatus>;
 }
 
-export function MappingEditor({ agent = "codex", shortcutOptions, onAgentChange, codexOnly,
-  controllerType = "xbox", onSave, onReset, onResetControl, onUndoReset, initialValues, saveStatus }: MappingEditorProps) {
-  const presentation = getControllerPresentation(controllerType);
-  const controls = presentation.controls;
-  const incoming = initialValues ?? {};
-  const [selected, setSelected] = useState(controls[0]?.key ?? "x");
-  useEffect(() => setSelected(controls[0]?.key ?? "x"), [controls]);
-  const [recordingControl, setRecordingControl] = useState<string | null>(null);
-  const values = Object.fromEntries(Object.entries(incoming).map(([key, value]) =>
-    [key, value.startsWith("shortcut:") ? "keyboardShortcut" : value]));
-  if (recordingControl) values[recordingControl] = "keyboardShortcut";
-  const shortcuts = Object.fromEntries(Object.entries(incoming).filter(([, value]) => value.startsWith("shortcut:"))
-    .map(([key, value]) => [key, value.slice(9)]));
-  const selectedControl = controls.find((control) => control.key === selected);
-  const selectedLabel = selectedControl?.label ?? selected;
-  const conflict = useMemo(() => {
-    const action = values[selected];
-    if (!exclusiveActions.has(action) && !action?.startsWith("deepseek:")) return null;
-    const match = controls.find((control) => control.key !== selected && values[control.key] === action);
-    return match?.label ?? null;
-  }, [selected, values]);
-  const mappings = incoming;
-  const incompleteShortcut = recordingControl === selected && !shortcuts[selected];
-  const display = getMappingDisplay(mappings[selected], shortcutOptions);
-  const agentName = agent === "codex" ? "Codex" : "DeepSeek Harness";
-  const hasAppShortcut = codexShortcutActions.has(values[selected]) || values[selected]?.startsWith("deepseek:") || values[selected] === "cancel";
+function ProcessField({ label, initial = "", submit, onSubmit }: {
+  label: string; initial?: string; submit: string; onSubmit(name: string): void;
+}) {
+  const [value, setValue] = useState(initial);
+  const name = value.trim().toLowerCase().replace(/\.exe$/, "").trim();
+  const valid = name && !/[\\/:*?"<>|]/.test(name) && !/^\.+$/.test(name);
+  return <form className="process-field" onSubmit={(event) => {
+    event.preventDefault();
+    if (valid) onSubmit(name);
+  }}>
+    <label className="field-stack"><span>{label}</span>
+      <input placeholder="例如 notepad.exe" value={value} onChange={(event) => setValue(event.target.value)} />
+    </label>
+    <button className="quiet-button" disabled={!valid}>{submit}</button>
+    {value && !valid && <small role="alert">请输入进程名，不含路径。</small>}
+  </form>;
+}
 
-  const changeAction = (action: string) => {
-    setRecordingControl(action === "keyboardShortcut" ? selected : null);
-    if (action !== "keyboardShortcut" || shortcuts[selected])
-      onSave({ ...incoming, [selected]: action === "keyboardShortcut" ? `shortcut:${shortcuts[selected]}` : action });
-  };
+function Binding({ control, action, save }: { control: string; action: string; save(value: string): void }) {
+  const [draft, setDraft] = useState<string>();
+  const shortcut = action.startsWith("shortcut:") ? action.slice(9) : "";
+  const process = action.startsWith("activate:") ? action.slice(9) : "";
+  const kind = draft ?? (shortcut ? "keyboardShortcut" : process ? "activate" : action);
+  const commit = (value: string) => { setDraft(undefined); save(value); };
+  return <>
+    <label className="field-stack"><span>绑定操作</span>
+      <select value={kind} onChange={({ target: { value } }) => {
+        if (value === "keyboardShortcut" || value === "activate") setDraft(value);
+        else commit(value);
+      }}>
+        {actionOptions.filter(([key]) => key === "none" ||
+          axes.has(control) === (key === "mouseMove" || key === "mouseScroll"))
+          .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      </select>
+    </label>
+    {kind === "keyboardShortcut" && <ShortcutRecorder value={shortcut} onChange={(key) => commit(`shortcut:${key}`)} />}
+    {kind === "activate" && <ProcessField initial={process} label="目标进程" submit="应用" onSubmit={(name) => commit(`activate:${name}`)} />}
+  </>;
+}
 
-  return (
-    <main className="workspace-page mapping-page">
-      <header className="page-heading">
-        <div><h1>按键映射</h1><p>选择按键并修改绑定，修改后即生效。</p></div>
-        <div className="page-actions">
-          {onUndoReset && <button className="quiet-button" type="button" onClick={onUndoReset}>撤销重置</button>}
-          <button className="quiet-button" type="button" disabled={!initialValues || saveStatus?.state === "applying"} onClick={onReset}><RotateCcw size={15}/>重置 {agentName} 全部映射</button>
-        </div>
-      </header>
+export function MappingEditor({ configuration, onSave, onReset, saveStatus, undoResetApp, onUndoReset }: MappingEditorProps) {
+  const [app, setApp] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [selected, setSelected] = useState("");
+  const presentation = getControllerPresentation(configuration?.controllerType ?? "xbox");
+  const { controls } = presentation;
+  const current = controls.find(({ key }) => key === selected) ?? controls[0];
+  const overrides = configuration?.overrides ?? {};
+  const apps = new Set(Object.keys(overrides));
+  if (app) apps.add(app);
+  const diff = app && Object.hasOwn(overrides, app) ? overrides[app] : {};
+  const mappings = { ...configuration?.mappings, ...diff };
+  const status = saveStatus?.[`mapping:${app}`];
+  const disabled = !configuration || status?.state === "applying";
 
-      <div className="mapping-toolbar">
-        {onAgentChange && <label className="field-stack"><span>配置 Agent</span>
-          <select aria-label="配置 Agent" value={agent} onChange={(event) => onAgentChange(event.target.value as AgentTarget)}>
-            <option value="codex">Codex</option><option value="deepSeekHarness">DeepSeek Harness</option>
-          </select>
-        </label>}
-        <p className="mapping-mode">{codexOnly === false ? "全局模式：始终使用 Codex 映射。" : "自动识别前台应用，使用对应 Agent 的映射。"}</p>
-        <AutoSaveFeedback status={saveStatus} />
+  return <main className="workspace-page mapping-page">
+    <header className="page-heading">
+      <div><h1>按键映射</h1><p>全局映射适用于所有窗口。应用只需设置不同的按键。</p></div>
+      <div className="page-actions">
+        {undoResetApp === app && <button className="quiet-button" disabled={disabled} onClick={onUndoReset}>撤销重置</button>}
+        <button className="quiet-button" disabled={disabled || (!!app && Object.keys(diff).length === 0)} onClick={() => onReset(app)}>
+          <RotateCcw size={15}/>{app ? "清除应用覆盖" : "重置全局映射"}
+        </button>
       </div>
-
-      {!initialValues && <p role="status">等待主机配置；映射编辑暂不可用。</p>}
-      <fieldset className="editor-grid" disabled={!initialValues}>
-        <section className="mapping-list" aria-label={`${presentation.statusName}按键列表`}>
-          {controls.map(({ key, label, keycap }) => {
-            const mapping = getMappingDisplay(mappings[key], shortcutOptions);
-            return (
-            <button key={key} type="button" aria-label={label} data-selected={selected === key} onClick={() => setSelected(key)}>
-              <span className="keycap">{keycap}</span>
-              <span className="mapping-row-body"><strong>{label}</strong><small>{mapping.label}</small></span>
-              {mapping.shortcut && <span className="mapping-row-shortcut" title={mapping.shortcut}>{mapping.shortcut}</span>}
-            </button>
-          ); })}
-        </section>
-
-        <section className="inspector-card">
-          <div className="inspector-title"><h2>{selectedLabel}</h2>{onResetControl && <button className="quiet-button reset-control" type="button" onClick={() => onResetControl(selected)}>重置此按键</button>}</div>
-          <ActionPicker control={selected} agent={agent} shortcutOptions={shortcutOptions} value={values[selected] ?? "none"} onChange={changeAction} />
-          {hasAppShortcut && <section className="shortcut-detail" aria-label="当前生效快捷键">
-            <div className="shortcut-detail-heading"><span>快捷键</span>{display.source && <span className="shortcut-source">{sourceLabels[display.source]}</span>}</div>
-            <kbd>{display.shortcut ?? (display.message ? "未绑定或不可用" : "正在读取…")}</kbd>
-            {display.message && <p>{display.message}</p>}
-          </section>}
-          {values[selected] === "keyboardShortcut" && <ShortcutRecorder value={shortcuts[selected] ?? ""} onChange={(shortcut) => { setRecordingControl(null); onSave({ ...mappings, [selected]: `shortcut:${shortcut}` }); }} />}
-          {incompleteShortcut && <p className="inline-warning"><AlertTriangle size={16}/>录入完整快捷键后自动生效。</p>}
-          {conflict && <p className="duplicate-binding">重复绑定：{conflict} 也会触发该操作。</p>}
-        </section>
-      </fieldset>
-    </main>
-  );
+    </header>
+    <div className="mapping-toolbar">
+      <label className="field-stack"><span>适用范围</span>
+        <select value={app} onChange={(event) => { setApp(event.target.value); setAdding(false); }}>
+          <option value="">全局</option>
+          {[...apps].sort().map((name) => <option value={name} key={name}>{name}.exe</option>)}
+        </select>
+      </label>
+      {adding ? <ProcessField label="应用进程名" submit="选择" onSubmit={(name) => { setApp(name); setAdding(false); }} />
+        : <div className="page-actions">
+          <button className="quiet-button" disabled={!configuration} onClick={() => setAdding(true)}>添加应用</button>
+          {app && <span className="mapping-mode">{Object.keys(diff).length} 个按键已覆盖</span>}
+        </div>}
+      {adding ? <button className="quiet-button" onClick={() => setAdding(false)}>取消</button> : <AutoSaveFeedback status={status} />}
+    </div>
+    {!configuration && <p role="status">等待主机配置；映射编辑暂不可用。</p>}
+    <fieldset className="editor-grid" disabled={!configuration}>
+      <section className="mapping-list" aria-label={`${presentation.statusName}按键列表`}>
+        {controls.map(({ key, label, keycap }) => <button key={key} aria-label={label} data-selected={current.key === key}
+          aria-pressed={current.key === key} onClick={() => setSelected(key)}>
+          <span className="keycap">{keycap}</span>
+          <span className="mapping-row-body"><strong>{label}</strong><small title={mappingLabel(mappings[key])}>{mappingLabel(mappings[key])}</small></span>
+          {app && <span className="mapping-row-shortcut">{diff[key] ? "已覆盖" : "继承"}</span>}
+        </button>)}
+      </section>
+      <section className="inspector-card">
+        <div className="inspector-title">
+          <h2>{current.label}</h2>
+          <button className="quiet-button reset-control" disabled={disabled || (!!app && !diff[current.key])}
+            onClick={() => onReset(app, current.key)}>{app ? "恢复全局" : "重置此按键"}</button>
+        </div>
+        {app && <p className="mapping-mode">全局：{mappingLabel(configuration?.mappings[current.key])}</p>}
+        <Binding key={`${app}:${current.key}:${mappings[current.key]}`} control={current.key} action={mappings[current.key] ?? "none"}
+          save={(action) => onSave(app, { [current.key]: action })} />
+      </section>
+    </fieldset>
+  </main>;
 }

@@ -5,7 +5,7 @@ import type { RecentActionInfo } from "../app/types";
 
 afterEach(cleanup);
 const recent: RecentActionInfo = { control: "x", action: "shortcut:F8", status: "dispatched",
-  message: "输入已发出", agent: "codex", controllerType: "xbox" };
+  message: "输入已发出", controllerType: "xbox" };
 
 it("describes the actual mapping instead of the factory default", () => {
   render(<RecentAction action={null} recent={recent} />);

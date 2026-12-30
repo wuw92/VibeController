@@ -2,25 +2,8 @@ using System.Collections.Immutable;
 
 namespace VibeController.Core.Domain;
 
-public sealed record MappingProfile
+public sealed record MappingProfile(ImmutableDictionary<ControllerControl, MappedAction> Mappings)
 {
-    public MappingProfile()
-    {
-    }
-
-    public MappingProfile(
-        string name,
-        IEnumerable<KeyValuePair<ControllerControl, MappedAction>> mappings)
-    {
-        Name = name;
-        Mappings = mappings.ToImmutableDictionary();
-    }
-
-    public string Name { get; init; } = string.Empty;
-
-    public ImmutableDictionary<ControllerControl, MappedAction> Mappings { get; init; } =
-        ImmutableDictionary<ControllerControl, MappedAction>.Empty;
-
     public bool TryGetAction(ControllerControl control, out MappedAction action) =>
         Mappings.TryGetValue(control, out action!);
 

@@ -7,6 +7,9 @@ namespace VibeController.Infrastructure.Windows;
 public sealed class ForegroundAppService : IForegroundAppService
 {
     private const int ShowRestore = 9;
+    private IntPtr _cachedWindow;
+    private uint _cachedProcessId;
+    private string? _cachedProcessName;
 
     public string? GetForegroundProcess()
     {
@@ -22,10 +25,18 @@ public sealed class ForegroundAppService : IForegroundAppService
             return null;
         }
 
+        if (window == _cachedWindow && processId == _cachedProcessId && _cachedProcessName is not null)
+        {
+            return _cachedProcessName;
+        }
+
         try
         {
             using var process = Process.GetProcessById((int)processId);
-            return process.ProcessName;
+            _cachedWindow = window;
+            _cachedProcessId = processId;
+            _cachedProcessName = process.ProcessName;
+            return _cachedProcessName;
         }
         catch (System.ComponentModel.Win32Exception)
         {

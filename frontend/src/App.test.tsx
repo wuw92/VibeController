@@ -17,8 +17,6 @@ const mocked = vi.hoisted(() => ({
     configuration: {
       controllerType: "tclRc901a",
       activeControllerIndex: 0,
-      codexOnly: true,
-      dictationShortcut: "Ctrl+Alt+Shift+F12",
       mouseSpeed: 50,
       scrollSpeed: 50,
       deadZone: 0.18,
@@ -67,8 +65,6 @@ vi.mock("./pages/Settings", () => ({
     onSave(values: {
       controllerType: string;
       activeControllerIndex: number;
-      codexOnly: boolean;
-      dictationShortcut: string;
       mouseSpeed: number;
       scrollSpeed: number;
       deadZone: number;
@@ -91,8 +87,6 @@ vi.mock("./pages/Settings", () => ({
         onClick={() => props.onSave({
           controllerType: "xbox",
           activeControllerIndex: 0,
-          codexOnly: true,
-          dictationShortcut: "Ctrl+Alt+Shift+F12",
           mouseSpeed: 50,
           scrollSpeed: 50,
           deadZone: 0.18,

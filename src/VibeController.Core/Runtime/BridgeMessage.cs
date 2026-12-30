@@ -27,13 +27,11 @@ public sealed record RuntimeStatePayload(
     RecentActionPayload? RecentAction = null);
 
 public sealed record RecentActionPayload(string Control, string? Action, string Status,
-    string? Message, AgentTarget Agent, ControllerType ControllerType);
+    string? Message, ControllerType ControllerType);
 
 public sealed record RuntimeConfigurationPayload(
     ControllerType ControllerType,
     int ActiveControllerIndex,
-    bool CodexOnly,
-    string DictationShortcut,
     float MouseSpeed,
     float ScrollSpeed,
     float DeadZone,
@@ -45,18 +43,9 @@ public sealed record RuntimeConfigurationPayload(
     CodexActivityStatus? CodexActivity = null,
     Rc901aStatus? Rc901a = null,
     Rc901aInputStatus? Rc901aInput = null,
-    IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? AgentMappings = null,
-    AgentTarget ActiveAgent = AgentTarget.Codex,
-    IReadOnlyDictionary<string, IReadOnlyList<AgentShortcutOption>>? AgentShortcuts = null,
-    long Revision = 0,
-    AgentTarget? ForegroundAgent = null);
-
-public sealed record AgentShortcutOption(
-    string Value,
-    string Label,
-    string? Shortcut,
-    string Source,
-    string? Message = null);
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? Overrides = null,
+    string? ActiveApp = null,
+    long Revision = 0);
 
 public sealed record Rc901aInputStatus(
     IReadOnlyList<Rc901aInputBinding> Bindings,

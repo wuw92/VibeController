@@ -22,7 +22,7 @@ The scripts use `.tools\dotnet\dotnet.exe` when available and otherwise use the 
 ## Architecture / 架构
 
 - `src/VibeController.Core`: normalized input, mappings, dispatch, and runtime policy; no Windows device APIs.
-- `src/VibeController.Infrastructure`: XInput/DualSense adapters, settings, Codex shortcut resolution, and Windows input/window APIs.
+- `src/VibeController.Infrastructure`: XInput/DualSense adapters, settings migration, foreground process matching, and Windows input/window APIs.
 - `src/VibeController.App`: WPF/WebView2 host and application lifecycle.
 - `frontend`: React/TypeScript user interface.
 - `tests`: unit and integration-style tests for the core and Windows infrastructure boundaries.

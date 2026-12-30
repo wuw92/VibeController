@@ -8,24 +8,6 @@ namespace VibeController.Infrastructure.Tests.Settings;
 
 public sealed class JsonSettingsStoreTests : IDisposable
 {
-    [Fact]
-    public async Task SaveAndLoad_KeepsSeparateAgentProfilesWithoutMigratingDeepSeekBindings()
-    {
-        var store = new JsonSettingsStore(_directory);
-        await store.SaveAsync(AppSettings.CreateDefault() with
-        {
-            Profile = DefaultProfileFactory.Create().WithMapping(ControllerControl.X,
-                new(MappedActionKind.KeyboardShortcut, new KeyboardShortcut("K"))),
-            DeepSeekHarnessProfile = DefaultProfileFactory.CreateDeepSeekHarness()
-                .WithMapping(ControllerControl.X, new(MappedActionKind.KeyboardShortcut, new KeyboardShortcut("J")))
-                .WithMapping(ControllerControl.DPadLeft, new(MappedActionKind.KeyboardShortcut, new KeyboardShortcut("ArrowLeft"))),
-        });
-        var settings = await store.LoadAsync();
-        Assert.Equal("K", settings.Profile.Mappings[ControllerControl.X].Shortcut!.Key);
-        Assert.Equal("J", settings.DeepSeekHarnessProfile.Mappings[ControllerControl.X].Shortcut!.Key);
-        Assert.Equal("ArrowLeft", settings.DeepSeekHarnessProfile.Mappings[ControllerControl.DPadLeft].Shortcut!.Key);
-    }
-
     private readonly string _directory = Path.Combine(
         Path.GetTempPath(),
         "VibeController.Tests",
@@ -43,7 +25,6 @@ public sealed class JsonSettingsStoreTests : IDisposable
         {
             ActiveControllerIndex = 2,
             MappingEnabled = false,
-            CodexOnly = false,
             CodexLightbarEnabled = false,
             MouseSpeed = 18f,
             Profile = profile,
@@ -55,7 +36,6 @@ public sealed class JsonSettingsStoreTests : IDisposable
 
         Assert.Equal(expected.ActiveControllerIndex, actual.ActiveControllerIndex);
         Assert.Equal(expected.MappingEnabled, actual.MappingEnabled);
-        Assert.Equal(expected.CodexOnly, actual.CodexOnly);
         Assert.Equal(expected.CodexLightbarEnabled, actual.CodexLightbarEnabled);
         Assert.Equal(expected.MouseSpeed, actual.MouseSpeed);
         Assert.True(actual.Profile.TryGetAction(ControllerControl.View, out var action));
@@ -86,14 +66,9 @@ public sealed class JsonSettingsStoreTests : IDisposable
         var settings = await store.LoadAsync();
 
         Assert.True(settings.MappingEnabled);
-        Assert.True(settings.CodexOnly);
         Assert.False(settings.CodexLightbarEnabled);
-        Assert.Equal("F12", settings.DictationShortcut.Key);
-        Assert.Equal(
-            [KeyModifier.Control, KeyModifier.Alt, KeyModifier.Shift],
-            settings.DictationShortcut.Modifiers);
-        Assert.Equal(MappedActionKind.CodexDictation,
-            settings.Profile.Mappings[ControllerControl.X].Kind);
+        Assert.Empty(settings.Overrides);
+        Assert.Equal("shortcut:Ctrl+Alt+Shift+F12", MappedActionCodec.Format(settings.Profile.Mappings[ControllerControl.X]));
         Assert.Empty(settings.Rc901aLearnedBindings);
     }
 
@@ -215,198 +190,46 @@ public sealed class JsonSettingsStoreTests : IDisposable
         Assert.Equal("{ definitely-not-json }", await File.ReadAllTextAsync(corruptCopies[0]));
     }
 
-    [Fact]
-    public async Task Load_MigratesLegacyDictationAndRightStickDefaults()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Load_MigratesOldProfilesToEditableBindingsAndRoundTripsSparseDifferences(bool guarded)
     {
-        var semanticControls = new HashSet<ControllerControl>
-        {
-            ControllerControl.RightStickLeft,
-            ControllerControl.RightStickRight,
-            ControllerControl.RightStickUp,
-            ControllerControl.RightStickDown,
-        };
-        var legacyMappings = DefaultProfileFactory.Create().Mappings
-            .Where(pair => !semanticControls.Contains(pair.Key))
-            .ToDictionary(pair => pair.Key, pair => pair.Value);
-        legacyMappings[ControllerControl.RightStickY] = new MappedAction(MappedActionKind.MouseScroll);
-        var legacy = AppSettings.CreateDefault() with
-        {
-            DictationShortcut = new KeyboardShortcut(
-                "D",
-                [KeyModifier.Control, KeyModifier.Shift]),
-            Profile = new MappingProfile("Legacy", legacyMappings),
-        };
+        Directory.CreateDirectory(_directory);
+        var path = Path.Combine(_directory, "settings.json");
+        await File.WriteAllTextAsync(path, """
+            {
+              "codexOnly": GUARD, "mouseSpeed": 19, "codexLightbarEnabled": true,
+              "dictationShortcut": {"key":"F8","modifiers":["Control"]},
+              "profile":{"mappings":{
+                "X":{"kind":"CodexDictation"}, "A":{"kind":"Send"}, "Y":{"kind":"KeyboardShortcut","shortcut":{"key":"F6"}},
+                "Menu":{"kind":"ActivateCodex"}, "DPadLeft":{"kind":"DecreaseReasoning"}
+              }},
+              "deepSeekHarnessProfile":{"mappings":{
+                "X":{"kind":"None"}, "A":{"kind":"DeepSeekCommand","commandId":"fixed.send"},
+                "Y":{"kind":"DeepSeekCommand","commandId":"session.search"}
+              }}
+            }
+            """.Replace("GUARD", JsonSerializer.Serialize(guarded)));
         var store = new JsonSettingsStore(_directory);
-        await store.SaveAsync(legacy);
-
-        var actual = await store.LoadAsync();
-
-        Assert.Equal("F12", actual.DictationShortcut.Key);
-        Assert.Equal(
-            [KeyModifier.Control, KeyModifier.Alt, KeyModifier.Shift],
-            actual.DictationShortcut.Modifiers);
-        AssertShortcut(actual.Profile, ControllerControl.RightStickLeft, "ArrowLeft");
-        AssertShortcut(actual.Profile, ControllerControl.RightStickRight, "ArrowRight");
-        AssertShortcut(actual.Profile, ControllerControl.RightStickUp, "ArrowUp");
-        AssertShortcut(actual.Profile, ControllerControl.RightStickDown, "ArrowDown");
-        Assert.Equal(MappedActionKind.None,
-            actual.Profile.Mappings[ControllerControl.RightStickY].Kind);
-    }
-
-    [Fact]
-    public async Task Load_MigratesPreviousSemanticRightStickDefaults()
-    {
-        var previousProfile = DefaultProfileFactory.Create()
-            .WithMapping(ControllerControl.RightStickLeft, new(MappedActionKind.PreviousModel))
-            .WithMapping(ControllerControl.RightStickRight, new(MappedActionKind.NextModel))
-            .WithMapping(ControllerControl.RightStickUp, new(MappedActionKind.IncreaseReasoning))
-            .WithMapping(ControllerControl.RightStickDown, new(MappedActionKind.DecreaseReasoning));
-        var store = new JsonSettingsStore(_directory);
-        await store.SaveAsync(AppSettings.CreateDefault() with { Profile = previousProfile });
-
-        var actual = await store.LoadAsync();
-
-        AssertShortcut(actual.Profile, ControllerControl.RightStickLeft, "ArrowLeft");
-        AssertShortcut(actual.Profile, ControllerControl.RightStickRight, "ArrowRight");
-        AssertShortcut(actual.Profile, ControllerControl.RightStickUp, "ArrowUp");
-        AssertShortcut(actual.Profile, ControllerControl.RightStickDown, "ArrowDown");
-    }
-
-    [Fact]
-    public async Task Load_MigratesReasoningAndScrollLayoutToTextEditingLayout()
-    {
-        var previousProfile = DefaultProfileFactory.Create()
-            .WithMapping(ControllerControl.RightStickLeft, new(MappedActionKind.DecreaseReasoning))
-            .WithMapping(ControllerControl.RightStickRight, new(MappedActionKind.IncreaseReasoning))
-            .WithMapping(ControllerControl.RightStickUp, new(MappedActionKind.IncreaseReasoning))
-            .WithMapping(ControllerControl.RightStickDown, new(MappedActionKind.DecreaseReasoning));
-        var store = new JsonSettingsStore(_directory);
-        await store.SaveAsync(AppSettings.CreateDefault() with { Profile = previousProfile });
-
-        var actual = await store.LoadAsync();
-
-        AssertShortcut(actual.Profile, ControllerControl.RightStickLeft, "ArrowLeft");
-        AssertShortcut(actual.Profile, ControllerControl.RightStickRight, "ArrowRight");
-        AssertShortcut(actual.Profile, ControllerControl.RightStickUp, "ArrowUp");
-        AssertShortcut(actual.Profile, ControllerControl.RightStickDown, "ArrowDown");
-    }
-
-    [Fact]
-    public async Task Load_MigratesCurrentButtonAndDPadDefaults()
-    {
-        var previousProfile = DefaultProfileFactory.Create()
-            .WithMapping(ControllerControl.B, new(MappedActionKind.Cancel))
-            .WithMapping(
-                ControllerControl.DPadLeft,
-                new(MappedActionKind.KeyboardShortcut, new KeyboardShortcut("ArrowLeft")))
-            .WithMapping(
-                ControllerControl.DPadRight,
-                new(MappedActionKind.KeyboardShortcut, new KeyboardShortcut("ArrowRight")));
-        var store = new JsonSettingsStore(_directory);
-        await store.SaveAsync(AppSettings.CreateDefault() with { Profile = previousProfile });
-
-        var actual = await store.LoadAsync();
-
-        AssertShortcut(actual.Profile, ControllerControl.B, "Backspace");
-        Assert.Equal(MappedActionKind.DecreaseReasoning,
-            actual.Profile.Mappings[ControllerControl.DPadLeft].Kind);
-        Assert.Equal(MappedActionKind.IncreaseReasoning,
-            actual.Profile.Mappings[ControllerControl.DPadRight].Kind);
-    }
-
-    [Fact]
-    public async Task Load_PreservesCustomMappingsThatDoNotMatchPreviousDefaults()
-    {
-        var customProfile = DefaultProfileFactory.Create()
-            .WithMapping(ControllerControl.B, new(MappedActionKind.Send))
-            .WithMapping(ControllerControl.DPadLeft, new(MappedActionKind.MouseLeftClick))
-            .WithMapping(ControllerControl.RightStickUp, new(MappedActionKind.CodexDictation));
-        var store = new JsonSettingsStore(_directory);
-        await store.SaveAsync(AppSettings.CreateDefault() with { Profile = customProfile });
-
-        var actual = await store.LoadAsync();
-
-        Assert.Equal(MappedActionKind.Send, actual.Profile.Mappings[ControllerControl.B].Kind);
-        Assert.Equal(MappedActionKind.MouseLeftClick,
-            actual.Profile.Mappings[ControllerControl.DPadLeft].Kind);
-        Assert.Equal(MappedActionKind.CodexDictation,
-            actual.Profile.Mappings[ControllerControl.RightStickUp].Kind);
-    }
-
-    [Fact]
-    public async Task Load_AddsTouchpadDefaultsToExistingProfilesWithoutReplacingCustomMappings()
-    {
-        var touchpadControls = new HashSet<ControllerControl>
-        {
-            ControllerControl.TouchpadX,
-            ControllerControl.TouchpadY,
-            ControllerControl.TouchpadButton,
-        };
-        var oldMappings = DefaultProfileFactory.Create().Mappings
-            .Where(pair => !touchpadControls.Contains(pair.Key))
-            .ToDictionary(pair => pair.Key, pair => pair.Value);
-        oldMappings[ControllerControl.X] = new MappedAction(MappedActionKind.Send);
-        var store = new JsonSettingsStore(_directory);
-        await store.SaveAsync(AppSettings.CreateDefault() with
-        {
-            Profile = new MappingProfile("Existing profile", oldMappings),
-        });
-
-        var actual = await store.LoadAsync();
-
-        Assert.Equal(MappedActionKind.Send,
-            actual.Profile.Mappings[ControllerControl.X].Kind);
-        Assert.Equal(MappedActionKind.MouseMove,
-            actual.Profile.Mappings[ControllerControl.TouchpadX].Kind);
-        Assert.Equal(MappedActionKind.MouseMove,
-            actual.Profile.Mappings[ControllerControl.TouchpadY].Kind);
-        Assert.Equal(MappedActionKind.MouseLeftClick,
-            actual.Profile.Mappings[ControllerControl.TouchpadButton].Kind);
-    }
-
-    [Fact]
-    public async Task Load_AddsRc901aDefaultsToExistingProfilesWithoutReplacingCustomMappings()
-    {
-        var remoteControls = Enum.GetValues<ControllerControl>()
-            .Where(control => control.ToString().StartsWith("Remote", StringComparison.Ordinal))
-            .ToHashSet();
-        var oldMappings = DefaultProfileFactory.Create().Mappings
-            .Where(pair => !remoteControls.Contains(pair.Key))
-            .ToDictionary(pair => pair.Key, pair => pair.Value);
-        oldMappings[ControllerControl.X] = new MappedAction(MappedActionKind.Send);
-        var store = new JsonSettingsStore(_directory);
-        var learned = new Rc901aInputBinding(
-            Rc901aRawInputKind.ConsumerControl,
-            0x0224,
-            ControllerControl.RemoteBack,
-            Rc901aBindingSource.Learned);
-        await store.SaveAsync(AppSettings.CreateDefault() with
-        {
-            Profile = new MappingProfile("Existing profile", oldMappings),
-            Rc901aLearnedBindings = [learned],
-        });
-
-        var actual = await store.LoadAsync();
-
-        Assert.Equal(MappedActionKind.Send, actual.Profile.Mappings[ControllerControl.X].Kind);
-        Assert.Equal(MappedActionKind.Send,
-            actual.Profile.Mappings[ControllerControl.RemoteOk].Kind);
-        Assert.Equal(MappedActionKind.CodexDictation,
-            actual.Profile.Mappings[ControllerControl.RemoteMic].Kind);
-        AssertShortcut(actual.Profile, ControllerControl.RemoteBack, "Backspace");
-        AssertShortcut(actual.Profile, ControllerControl.RemoteLeft, "ArrowLeft");
-        Assert.Equal([learned], actual.Rc901aLearnedBindings);
-    }
-
-    private static void AssertShortcut(
-        MappingProfile profile,
-        ControllerControl control,
-        string expectedKey)
-    {
-        var action = profile.Mappings[control];
-        Assert.Equal(MappedActionKind.KeyboardShortcut, action.Kind);
-        Assert.Equal(expectedKey, action.Shortcut?.Key);
-        Assert.Empty(action.Shortcut?.Modifiers ?? []);
+        var migrated = await store.LoadAsync();
+        await store.SaveAsync(migrated);
+        var settings = await store.LoadAsync();
+        Assert.DoesNotContain("DeepSeekCommand", await File.ReadAllTextAsync(path));
+        Assert.Equal(19, settings.MouseSpeed);
+        Assert.True(settings.CodexLightbarEnabled);
+        var mappings = settings.Profile.Mappings;
+        Assert.Equal("shortcut:Ctrl+F8", MappedActionCodec.Format(mappings[ControllerControl.X]));
+        Assert.Equal("chatgpt", mappings[ControllerControl.Menu].ProcessName);
+        Assert.Equal("ArrowLeft", mappings[ControllerControl.DPadLeft].Shortcut?.Key);
+        Assert.Equal(MappedActionKind.MouseMove, mappings[ControllerControl.TouchpadX].Kind);
+        Assert.Equal("Enter", mappings[ControllerControl.RemoteOk].Shortcut?.Key);
+        Assert.Equal("F6", (guarded ? settings.Overrides["CHATGPT"] : mappings)[ControllerControl.Y].Shortcut?.Key);
+        if (guarded) Assert.Equal(MappedActionKind.None, mappings[ControllerControl.Y].Kind);
+        var diff = settings.Overrides["DeepSeek Harness"];
+        Assert.Equal(2, diff.Count);
+        Assert.Equal(MappedActionKind.None, diff[ControllerControl.X].Kind);
+        Assert.Equal("shortcut:Ctrl+K", MappedActionCodec.Format(diff[ControllerControl.Y]));
     }
 
     public void Dispose()

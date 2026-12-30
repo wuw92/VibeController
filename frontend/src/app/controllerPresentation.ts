@@ -36,7 +36,7 @@ const xbox: ControllerPresentation = {
   statusName: "Xbox 手柄",
   connectedLabel: "Xbox 手柄已连接",
   waitingName: "Xbox 手柄",
-  subtitle: "用 Xbox 手柄控制 Codex，保持思路不断线。",
+  subtitle: "使用 Xbox 手柄操作当前窗口。",
   controls: [
     { key: "x", label: "X 按键", keycap: "X" },
     { key: "a", label: "A 按键", keycap: "A" },
@@ -59,7 +59,7 @@ const playStation5: ControllerPresentation = {
   statusName: "PS5 DualSense",
   connectedLabel: "PS5 DualSense 已连接",
   waitingName: "PS5 DualSense",
-  subtitle: "用 PS5 DualSense 控制 Codex，支持触控板输入。",
+  subtitle: "使用 PS5 DualSense 操作当前窗口，支持触控板输入。",
   controls: [
     { key: "x", label: "□ 方块键", keycap: "□" },
     { key: "a", label: "× 叉键", keycap: "×" },

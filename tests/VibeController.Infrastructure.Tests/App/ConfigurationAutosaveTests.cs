@@ -16,10 +16,10 @@ public sealed class ConfigurationAutosaveTests
         var store = new Store();
         await using var service = new ControllerRuntimeService(store, foregroundAppService: new Foreground());
         await service.HandleCommandAsync(JsonSerializer.Serialize(new { version = 1, type = "updateMapping",
-            payload = new { agent = "codex", mappings = new { x = "shortcut:F8", a = "shortcut:F9" } } }));
+            payload = new { mappings = new { x = "shortcut:F8", a = "shortcut:F9" } } }));
         await service.HandleCommandAsync(JsonSerializer.Serialize(new { version = 1, type = "resetDefaults",
-            payload = new { agent = "codex", control = "x" } }));
-        Assert.Equal("dictation", (await Configuration(service)).Mappings["x"]);
+            payload = new { control = "x" } }));
+        Assert.Equal("shortcut:Ctrl+Alt+Shift+F12", (await Configuration(service)).Mappings["x"]);
         Assert.Equal("shortcut:F9", (await Configuration(service)).Mappings["a"]);
     }
 
@@ -30,8 +30,8 @@ public sealed class ConfigurationAutosaveTests
         await using var service = new ControllerRuntimeService(store, foregroundAppService: new Foreground());
         var replies = new List<string>();
         service.StateJsonReady += replies.Add;
-        await Change(service, "one", "send");
-        Assert.Equal("send", (await Configuration(service)).Mappings["x"]);
+        await Change(service, "one", "shortcut:Enter");
+        Assert.Equal("shortcut:Enter", (await Configuration(service)).Mappings["x"]);
         Assert.Equal(0, store.Writes);
         using var reply = JsonDocument.Parse(replies.First());
         Assert.True(reply.RootElement.GetProperty("payload").GetProperty("succeeded").GetBoolean());
@@ -48,10 +48,10 @@ public sealed class ConfigurationAutosaveTests
         await using var service = new ControllerRuntimeService(store, foregroundAppService: new Foreground());
         var replies = new List<string>();
         service.StateJsonReady += replies.Add;
-        await Change(service, "one", "send");
+        await Change(service, "one", "shortcut:Enter");
         await service.FlushSettingsAsync();
-        Assert.Equal("send", (await Configuration(service)).Mappings["x"]);
-        Assert.Equal(MappedActionKind.CodexDictation, store.Settings.Profile.Mappings[ControllerControl.X].Kind);
+        Assert.Equal("shortcut:Enter", (await Configuration(service)).Mappings["x"]);
+        Assert.Equal("F12", store.Settings.Profile.Mappings[ControllerControl.X].Shortcut?.Key);
         using (var error = JsonDocument.Parse(replies.Last(value => value.Contains("settingsPersistence"))))
         {
             Assert.Equal("settingsPersistence", error.RootElement.GetProperty("type").GetString());
@@ -69,7 +69,7 @@ public sealed class ConfigurationAutosaveTests
     {
         var store = new Store { BlockFirst = true };
         await using var service = new ControllerRuntimeService(store, foregroundAppService: new Foreground());
-        await Change(service, "one", "send");
+        await Change(service, "one", "shortcut:Enter");
         await store.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
         try
         {
@@ -91,13 +91,13 @@ public sealed class ConfigurationAutosaveTests
         await Change(service, "one", "shortcut:F99");
         using var result = JsonDocument.Parse(reply!);
         Assert.False(result.RootElement.GetProperty("payload").GetProperty("succeeded").GetBoolean());
-        Assert.Equal("dictation", (await Configuration(service)).Mappings["x"]);
+        Assert.Equal("shortcut:Ctrl+Alt+Shift+F12", (await Configuration(service)).Mappings["x"]);
         Assert.Equal(0, store.Writes);
     }
 
     private static Task Change(ControllerRuntimeService service, string id, string action) =>
         service.HandleCommandAsync(JsonSerializer.Serialize(new { version = 1, type = "updateMapping", requestId = id,
-            payload = new { agent = "codex", mappings = new { x = action } } }));
+            payload = new { mappings = new { x = action } } }));
     private static async Task<RuntimeConfigurationPayload> Configuration(ControllerRuntimeService service)
     {
         string? reply = null;
@@ -115,7 +115,7 @@ public sealed class ConfigurationAutosaveTests
         }
         finally { service.StateJsonReady -= Receive; }
     }
-    private sealed class Foreground : IForegroundAppService { public bool IsCodexForeground() => true; }
+    private sealed class Foreground : IForegroundAppService { public string? GetForegroundProcess() => null; public bool TryActivate(string processName) => false; }
     private sealed class Store : ISettingsStore
     {
         public AppSettings Settings = AppSettings.CreateDefault();

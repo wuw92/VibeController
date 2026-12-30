@@ -2,7 +2,7 @@ import { useState } from "react";
 import { AppShell } from "./components/AppShell";
 import type { AppPage } from "./components/AppShell";
 import { Dashboard } from "./pages/Dashboard";
-import { AgentMappingEditor } from "./pages/AgentMappingEditor";
+import { MappingEditor } from "./pages/MappingEditor";
 import { Settings } from "./pages/Settings";
 import { appBridge } from "./app/AppBridge";
 import { useRuntimeState } from "./app/useRuntimeState";
@@ -12,7 +12,7 @@ export default function App() {
   const [state, setState] = useRuntimeState();
   const [page, setPage] = useState<AppPage>("dashboard");
   const { configuration, statuses, persistenceError, changeMapping, changeSettings, resetMapping,
-    undoResetAgent, undoReset } = useConfigurationChanges(state.configuration);
+    undoResetApp, undoReset } = useConfigurationChanges(state.configuration);
 
   const toggleMapping = (enabled: boolean) => {
     setState((current) => ({ ...current, mappingEnabled: enabled }));
@@ -29,12 +29,12 @@ export default function App() {
       {persistenceError && <p className="configuration-persistence-error" role="alert">更改已生效，但未能自动保存：{persistenceError}</p>}
       {page === "dashboard" && <Dashboard state={{ ...state, configuration }} onToggleMapping={toggleMapping} onToggleTestMode={toggleTestMode} onOpenMappings={() => setPage("mapping")} />}
       {page === "mapping" && (
-        <AgentMappingEditor
+        <MappingEditor
           configuration={configuration}
           saveStatus={statuses}
           onSave={changeMapping}
-          onReset={(agent, control) => { void resetMapping(agent, control); }}
-          undoResetAgent={undoResetAgent}
+          onReset={resetMapping}
+          undoResetApp={undoResetApp}
           onUndoReset={undoReset}
         />
       )}
@@ -44,8 +44,6 @@ export default function App() {
           initialValues={configuration ? {
             controllerType: configuration.controllerType,
             activeControllerIndex: configuration.activeControllerIndex,
-            codexOnly: configuration.codexOnly,
-            dictationShortcut: configuration.dictationShortcut,
             mouseSpeed: Math.round(configuration.mouseSpeed),
             scrollSpeed: Math.round(configuration.scrollSpeed),
             deadZone: configuration.deadZone,

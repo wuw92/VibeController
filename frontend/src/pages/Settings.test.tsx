@@ -6,10 +6,9 @@ import { Settings as HostSettings, type SettingsValues } from "./Settings";
 
 afterEach(cleanup);
 
-
-const hostSettings: SettingsValues = { controllerType: "xbox", codexOnly: true, startWithWindows: false,
+const hostSettings: SettingsValues = { controllerType: "xbox", startWithWindows: false,
   deadZone: 0.18, mouseSpeed: 50, scrollSpeed: 50, activeControllerIndex: 0,
-  dictationShortcut: "Ctrl+Alt+Shift+F12", codexLightbarEnabled: false };
+  codexLightbarEnabled: false };
 function Settings(props: React.ComponentProps<typeof HostSettings>) {
   const [values, setValues] = React.useState(props.initialValues ?? hostSettings);
   return <HostSettings {...props} initialValues={values} onSave={(next) => { setValues(next); props.onSave(next); }} />;
@@ -85,7 +84,7 @@ describe("Settings", () => {
     render(<Settings onSave={vi.fn()} onCopyDiagnostics={vi.fn()} />);
     expect(screen.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent("输入设备");
     expect(screen.queryByText("应用快捷键自动同步")).not.toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: "仅在目标应用前台时执行" })).toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "仅在目标应用前台时执行" })).not.toBeInTheDocument();
   });
 
   it("switches the active device family to PS5 DualSense", () => {
@@ -124,13 +123,11 @@ describe("Settings", () => {
         onClearRc901aSamples={onClearRc901aSamples}
         initialValues={{
           controllerType: "tclRc901a",
-          codexOnly: true,
           startWithWindows: false,
           deadZone: 0.18,
           mouseSpeed: 50,
           scrollSpeed: 50,
           activeControllerIndex: 0,
-          dictationShortcut: "Ctrl+Alt+Shift+F12",
           codexLightbarEnabled: false,
         }}
         rc901a={{
@@ -172,13 +169,11 @@ describe("Settings", () => {
         onCopyDiagnostics={vi.fn()}
         initialValues={{
           controllerType: "xbox",
-          codexOnly: true,
           startWithWindows: false,
           deadZone: 0.18,
           mouseSpeed: 50,
           scrollSpeed: 50,
           activeControllerIndex: 0,
-          dictationShortcut: "Ctrl+Alt+Shift+F12",
           codexLightbarEnabled: false,
         }}
         rc901aInput={verifiedRc901aInput}
@@ -205,13 +200,11 @@ describe("Settings", () => {
         onCopyDiagnostics={vi.fn()}
         initialValues={{
           controllerType: "tclRc901a",
-          codexOnly: true,
           startWithWindows: false,
           deadZone: 0.18,
           mouseSpeed: 50,
           scrollSpeed: 50,
           activeControllerIndex: 0,
-          dictationShortcut: "Ctrl+Alt+Shift+F12",
           codexLightbarEnabled: false,
         }}
         persistedControllerType="xbox"
@@ -236,13 +229,11 @@ describe("Settings", () => {
         onCopyDiagnostics={vi.fn()}
         initialValues={{
           controllerType: "tclRc901a",
-          codexOnly: true,
           startWithWindows: false,
           deadZone: 0.18,
           mouseSpeed: 50,
           scrollSpeed: 50,
           activeControllerIndex: 0,
-          dictationShortcut: "Ctrl+Alt+Shift+F12",
           codexLightbarEnabled: false,
         }}
         persistedControllerType="tclRc901a"
@@ -256,21 +247,18 @@ describe("Settings", () => {
     expect(screen.getByRole("button", { name: "识别返回键" })).toBeDisabled();
   });
 
-  it("saves guard, startup and input tuning", () => {
+  it("saves startup and input tuning", () => {
     const onSave = vi.fn();
     render(<Settings onSave={onSave} onCopyDiagnostics={vi.fn()} />);
 
-    fireEvent.click(screen.getByLabelText("仅在目标应用前台时执行"));
     fireEvent.click(screen.getByLabelText("登录 Windows 后自动启动"));
     fireEvent.change(screen.getByLabelText("摇杆死区"), { target: { value: "22" } });
     fireEvent.change(screen.getByLabelText("活动控制器"), { target: { value: "2" } });
 
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
-      codexOnly: false,
       startWithWindows: true,
       deadZone: 0.22,
       activeControllerIndex: 2,
-      dictationShortcut: "Ctrl+Alt+Shift+F12",
     }));
   });
 
@@ -334,13 +322,11 @@ describe("Settings", () => {
         onCopyDiagnostics={vi.fn()}
         initialValues={{
           controllerType: "playStation5",
-          codexOnly: true,
           startWithWindows: false,
           deadZone: 0.18,
           mouseSpeed: 50,
           scrollSpeed: 50,
           activeControllerIndex: 0,
-          dictationShortcut: "Ctrl+Alt+Shift+F12",
           codexLightbarEnabled: true,
         }}
         codexHook={{ enabled: true, installed: true, errorMessage: null }}

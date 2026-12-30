@@ -24,20 +24,12 @@ public interface IWindowsInputApi
 public sealed class WindowsActionExecutor : IActionExecutor
 {
     private readonly IWindowsInputApi _input;
-    private readonly ICodexWindowService _codexWindowService;
-    private readonly ICodexShortcutResolver _codexShortcutResolver;
-    private readonly IDeepSeekShortcutResolver _deepSeekShortcutResolver;
+    private readonly IForegroundAppService _windows;
 
-    public WindowsActionExecutor(
-        IWindowsInputApi input,
-        ICodexWindowService codexWindowService,
-        ICodexShortcutResolver codexShortcutResolver,
-        IDeepSeekShortcutResolver? deepSeekShortcutResolver = null)
+    public WindowsActionExecutor(IWindowsInputApi input, IForegroundAppService windows)
     {
         _input = input;
-        _codexWindowService = codexWindowService;
-        _codexShortcutResolver = codexShortcutResolver;
-        _deepSeekShortcutResolver = deepSeekShortcutResolver ?? new DeepSeekShortcutResolver();
+        _windows = windows;
     }
 
     public Task ExecuteAsync(
@@ -49,46 +41,9 @@ public sealed class WindowsActionExecutor : IActionExecutor
 
         switch (invocation.Action.Kind)
         {
-            case MappedActionKind.DeepSeekCommand:
-                if (options.TargetAgent != AgentTarget.DeepSeekHarness)
-                    throw new InvalidOperationException("DSH 操作仅用于 DeepSeek Harness 映射");
-                SendShortcut(_deepSeekShortcutResolver.Resolve(invocation.Action.CommandId ?? string.Empty));
-                break;
-            case MappedActionKind.Send when options.TargetAgent == AgentTarget.DeepSeekHarness:
-                SendShortcut(_deepSeekShortcutResolver.Resolve("fixed.send"));
-                break;
-            case MappedActionKind.ActivateDeepSeekHarness:
-                if (!_codexWindowService.TryActivateDeepSeekHarness())
-                {
-                    throw new InvalidOperationException("未找到正在运行的 DeepSeek Harness 窗口");
-                }
-                break;
-            case MappedActionKind.ActivateCodex:
-                if (!_codexWindowService.TryActivateCodex())
-                {
-                    throw new InvalidOperationException("未找到正在运行的 Codex 窗口");
-                }
-
-                break;
-            case MappedActionKind.CodexDictation:
-            case MappedActionKind.Send:
-            case MappedActionKind.CommandPalette:
-            case MappedActionKind.PreviousChat:
-            case MappedActionKind.NextChat:
-            case MappedActionKind.PreviousRecentThread:
-            case MappedActionKind.NextRecentThread:
-            case MappedActionKind.PreviousTab:
-            case MappedActionKind.NextTab:
-            case MappedActionKind.IncreaseReasoning:
-            case MappedActionKind.DecreaseReasoning:
-                if (options.TargetAgent != AgentTarget.Codex)
-                {
-                    throw new InvalidOperationException("请为 DeepSeek Harness 配置键盘快捷键");
-                }
-                SendShortcut(_codexShortcutResolver.Resolve(invocation.Action.Kind));
-                break;
-            case MappedActionKind.Cancel:
-                SendShortcut(new KeyboardShortcut("Escape"));
+            case MappedActionKind.ActivateWindow:
+                if (invocation.Action.ProcessName is not { } process || !_windows.TryActivate(process))
+                    throw new InvalidOperationException($"无法激活窗口：{invocation.Action.ProcessName}");
                 break;
             case MappedActionKind.KeyboardShortcut:
                 SendShortcut(invocation.Action.Shortcut ??
@@ -133,8 +88,8 @@ public sealed class WindowsActionExecutor : IActionExecutor
         var delta = (int)MathF.Round(input.Value * speed);
         var (x, y) = input.Control switch
         {
-            ControllerControl.LeftStickX => (delta, 0),
-            ControllerControl.LeftStickY => (0, -delta),
+            ControllerControl.LeftStickX or ControllerControl.RightStickX => (delta, 0),
+            ControllerControl.LeftStickY or ControllerControl.RightStickY => (0, -delta),
             ControllerControl.TouchpadX => (delta, 0),
             ControllerControl.TouchpadY => (0, delta),
             _ => (0, 0),

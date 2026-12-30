@@ -13,9 +13,9 @@ import { initialRuntimeState, useRuntimeState } from "./useRuntimeState";
 
 const configuration: RuntimeConfiguration = {
   controllerType: "playStation5", activeControllerIndex: 2,
-  codexOnly: true, dictationShortcut: "Ctrl+K", mouseSpeed: 60,
+  mouseSpeed: 60,
   scrollSpeed: 40, deadZone: 0.2, startWithWindows: false,
-  mappings: { x: "send" },
+  mappings: { x: "shortcut:Enter" },
 };
 
 beforeEach(() => vi.clearAllMocks());
@@ -61,13 +61,13 @@ describe("useRuntimeState", () => {
     expect(result.current[0].controls).toEqual({ x: 1 });
     act(() => {
       receive({ version: 1, type: "runtimeState",
-        payload: { configuration: { mappings: { a: "send" } } } });
+        payload: { configuration: { mappings: { a: "shortcut:Enter" } } } });
       receive({ version: 1, type: "runtimeState",
         payload: { packetNumber: 100, controls: { x: 0 } } });
       flush(0);
     });
     expect(result.current[0].configuration).toEqual({
-      ...configuration, mouseSpeed: 70, mappings: { a: "send" },
+      ...configuration, mouseSpeed: 70, mappings: { a: "shortcut:Enter" },
     });
     expect(result.current[0].configuration?.mappings).not.toHaveProperty("x");
     act(() => {

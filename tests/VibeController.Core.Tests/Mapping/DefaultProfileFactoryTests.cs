@@ -5,33 +5,7 @@ namespace VibeController.Core.Tests.Mapping;
 
 public sealed class DefaultProfileFactoryTests
 {
-    [Fact]
-    public void DeepSeekDefaults_UseApplicationActionsForSendingAndOpeningItsMenu()
-    {
-        var profile = DefaultProfileFactory.CreateDeepSeekHarness();
-        Assert.Equal("fixed.send", profile.Mappings[ControllerControl.A].CommandId);
-        Assert.Equal("shortcuts.open", profile.Mappings[ControllerControl.Y].CommandId);
-        Assert.Equal(MappedActionKind.DeepSeekCommand, profile.Mappings[ControllerControl.A].Kind);
-        Assert.Equal(MappedActionKind.ActivateDeepSeekHarness, profile.Mappings[ControllerControl.Menu].Kind);
-    }
-
     [Theory]
-    [InlineData("MouseScrollUp")]
-    [InlineData("MouseScrollDown")]
-    public void MappedActionKind_ContainsDirectionalScrollActions(string actionName)
-    {
-        Assert.True(Enum.IsDefined(typeof(MappedActionKind), actionName));
-    }
-
-    [Theory]
-    [InlineData(ControllerControl.Menu, MappedActionKind.ActivateCodex)]
-    [InlineData(ControllerControl.X, MappedActionKind.CodexDictation)]
-    [InlineData(ControllerControl.A, MappedActionKind.Send)]
-    [InlineData(ControllerControl.Y, MappedActionKind.CommandPalette)]
-    [InlineData(ControllerControl.LeftBumper, MappedActionKind.PreviousChat)]
-    [InlineData(ControllerControl.RightBumper, MappedActionKind.NextChat)]
-    [InlineData(ControllerControl.DPadLeft, MappedActionKind.DecreaseReasoning)]
-    [InlineData(ControllerControl.DPadRight, MappedActionKind.IncreaseReasoning)]
     [InlineData(ControllerControl.LeftStickX, MappedActionKind.MouseMove)]
     [InlineData(ControllerControl.LeftStickY, MappedActionKind.MouseMove)]
     [InlineData(ControllerControl.RightTrigger, MappedActionKind.MouseLeftClick)]
@@ -47,6 +21,9 @@ public sealed class DefaultProfileFactoryTests
     }
 
     [Theory]
+    [InlineData(ControllerControl.A, "Enter")]
+    [InlineData(ControllerControl.DPadLeft, "ArrowLeft")]
+    [InlineData(ControllerControl.DPadRight, "ArrowRight")]
     [InlineData(ControllerControl.DPadUp, "ArrowUp")]
     [InlineData(ControllerControl.DPadDown, "ArrowDown")]
     [InlineData(ControllerControl.RightStickUp, "ArrowUp")]
@@ -82,13 +59,13 @@ public sealed class DefaultProfileFactoryTests
     {
         var profile = DefaultProfileFactory.Create();
 
-        Assert.Equal(MappedActionKind.CodexDictation,
+        Assert.Equal(MappedActionKind.KeyboardShortcut,
             profile.Mappings[ControllerControl.X].Kind);
-        Assert.Equal(MappedActionKind.Send,
+        Assert.Equal(MappedActionKind.KeyboardShortcut,
             profile.Mappings[ControllerControl.A].Kind);
         Assert.Equal("Backspace",
             profile.Mappings[ControllerControl.B].Shortcut?.Key);
-        Assert.Equal(MappedActionKind.CommandPalette,
+        Assert.Equal(MappedActionKind.None,
             profile.Mappings[ControllerControl.Y].Kind);
         Assert.Equal(MappedActionKind.MouseMove,
             profile.Mappings[ControllerControl.TouchpadX].Kind);
@@ -113,11 +90,11 @@ public sealed class DefaultProfileFactoryTests
     }
 
     [Theory]
-    [InlineData(ControllerControl.RemoteOk, MappedActionKind.Send)]
-    [InlineData(ControllerControl.RemoteHome, MappedActionKind.ActivateCodex)]
-    [InlineData(ControllerControl.RemoteMenu, MappedActionKind.CommandPalette)]
-    [InlineData(ControllerControl.RemoteMic, MappedActionKind.CodexDictation)]
-    public void Create_ContainsRc901aSemanticDefaults(
+    [InlineData(ControllerControl.RemoteOk, MappedActionKind.KeyboardShortcut)]
+    [InlineData(ControllerControl.RemoteHome, MappedActionKind.None)]
+    [InlineData(ControllerControl.RemoteMenu, MappedActionKind.None)]
+    [InlineData(ControllerControl.RemoteMic, MappedActionKind.KeyboardShortcut)]
+    public void Create_ContainsRc901aDefaults(
         ControllerControl control,
         MappedActionKind expectedKind)
     {

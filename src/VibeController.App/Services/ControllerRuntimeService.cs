@@ -26,18 +26,11 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
     private bool _rc901aInputSubscribed;
     private Rc901aUnknownInputSignal? _lastUnknownRc901aInput;
     private CancellationTokenSource? _rc901aLearningSaveCancellation;
-    private MappingProfile? _formattedProfile;
     private readonly IForegroundAppService _foregroundAppService;
-    private readonly IDeepSeekShortcutResolver _deepSeekShortcutResolver;
-    private readonly CodexShortcutResolver _codexShortcutResolver;
-    private IReadOnlyList<AgentShortcutOption>? _deepSeekShortcuts;
-    private IReadOnlyList<AgentShortcutOption>? _codexShortcuts;
-    private AgentTarget _activeAgent = AgentTarget.Codex;
-    private AgentTarget? _foregroundAgent;
     private RecentActionPayload? _recentAction;
-    private MappingProfile? _runtimeProfile;
-    private IReadOnlyDictionary<string, string> _formattedMappings =
-        new Dictionary<string, string>();
+    private string? _activeApp;
+    private AppSettings? _runtimeSettings;
+    private (string? App, AppSettings Settings)? _beforeReset;
     private readonly CancellationTokenSource _cancellation = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly SemaphoreSlim _settingsWriteGate = new(1, 1);
@@ -81,14 +74,10 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
         ISettingsStore settingsStore,
         IRc901aRawInputSource? rc901aRawInputSource = null,
         IForegroundAppService? foregroundAppService = null,
-        IDeepSeekShortcutResolver? deepSeekShortcutResolver = null,
-        CodexShortcutResolver? codexShortcutResolver = null,
         IShortcutCaptureHook? shortcutCaptureHook = null)
     {
         _settingsStore = settingsStore;
-        _foregroundAppService = foregroundAppService ?? new CodexWindowService();
-        _deepSeekShortcutResolver = deepSeekShortcutResolver ?? new DeepSeekShortcutResolver();
-        _codexShortcutResolver = codexShortcutResolver ?? new CodexShortcutResolver();
+        _foregroundAppService = foregroundAppService ?? new ForegroundAppService();
         _rc901aRawInputSource = rc901aRawInputSource;
         _shortcutCaptureHook = shortcutCaptureHook;
         if (_shortcutCaptureHook is not null)
@@ -179,7 +168,7 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
                         UpdateMapping(payload);
                         break;
                     case "resetDefaults":
-                        ResetMappings(payload);
+                        UpdateMapping(payload, reset: true);
                         break;
                     case "requestState":
                         PublishCurrent();
@@ -351,11 +340,8 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
         _testMode,
         _settings.DeadZone,
         new ActionExecutionOptions(
-            _settings.CodexOnly,
-            _settings.DictationShortcut,
             _settings.MouseSpeed,
-            _settings.ScrollSpeed,
-            _activeAgent),
+            _settings.ScrollSpeed),
         _settings.RepeatDelayMilliseconds,
         _settings.RepeatIntervalMilliseconds);
 
@@ -367,12 +353,7 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
             _rc901aAdapter = null;
         }
         _runtime?.Dispose();
-        var codex = new CodexWindowService();
-        var executor = new WindowsActionExecutor(
-            new WindowsInputApi(),
-            codex,
-            _codexShortcutResolver,
-            _deepSeekShortcutResolver);
+        var executor = new WindowsActionExecutor(new WindowsInputApi(), _foregroundAppService);
         var adapter = WindowsControllerAdapterFactory.Create(
             _settings.ControllerType,
             _rc901aRawInputSource,
@@ -391,10 +372,10 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
         _lightbarAnimation = new CodexActivityLightbarAnimation();
         _runtime = new ControllerRuntime(
             adapter,
-            new ActionDispatcher(_foregroundAppService, executor),
-            _settings.GetProfile(_activeAgent));
-        _runtimeProfile = _settings.GetProfile(_activeAgent);
-        ApplyLightbarColor(DateTimeOffset.UtcNow);
+            new ActionDispatcher(executor),
+            _settings.Profile);
+        _runtimeSettings = null;
+        UpdateActiveProfile();
     }
 
     private void OnRc901aStatusChanged(Rc901aStatus status)
@@ -747,13 +728,11 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
         var nextSettings = _settings with
         {
             ControllerType = controllerType,
-            CodexOnly = payload.GetProperty("codexOnly").GetBoolean(),
             StartWithWindows = payload.GetProperty("startWithWindows").GetBoolean(),
             DeadZone = payload.GetProperty("deadZone").GetSingle(),
             MouseSpeed = payload.GetProperty("mouseSpeed").GetSingle() / 3.5f,
             ScrollSpeed = payload.GetProperty("scrollSpeed").GetSingle() / 6.25f,
             ActiveControllerIndex = payload.GetProperty("activeControllerIndex").GetInt32(),
-            DictationShortcut = ParseShortcut(payload.GetProperty("dictationShortcut").GetString() ?? "Ctrl+Alt+Shift+F12"),
             CodexLightbarEnabled = payload.TryGetProperty("codexLightbarEnabled", out var lightbarEnabled)
                 ? lightbarEnabled.GetBoolean()
                 : previousLightbarEnabled,
@@ -784,56 +763,50 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
         QueueSettingsSave();
     }
 
-    private void UpdateMapping(JsonElement payload)
+    private void UpdateMapping(JsonElement payload, bool reset = false)
     {
-        if (!TryMappingAgent(payload, out var agent)) return;
-        var values = payload.TryGetProperty("mappings", out var nested) ? nested : payload;
-        var mappings = new List<KeyValuePair<ControllerControl, MappedAction>>();
-        foreach (var property in values.EnumerateObject())
+        var app = payload.TryGetProperty("app", out var name) && name.GetString() is { Length: > 0 } text
+            ? MappedActionCodec.NormalizeProcess(text) ?? throw new InvalidOperationException("请输入进程名")
+            : null;
+        if (reset && payload.TryGetProperty("undo", out var undo) && undo.GetBoolean())
         {
-            if (TryControl(property.Name, out var control))
+            if (_beforeReset is not { } previous || previous.App != app)
+                throw new InvalidOperationException("没有可撤销的重置");
+            _settings = _settings with { Profile = previous.Settings.Profile, Overrides = previous.Settings.Overrides };
+            _beforeReset = null;
+        }
+        else if (reset)
+        {
+            var before = _settings;
+            var defaults = app is null ? DefaultProfileFactory.Create() : _settings.Profile;
+            if (payload.TryGetProperty("control", out var item))
             {
-                if (!MappedActionCodec.TryParse(property.Value.GetString(), out var action))
-                    throw new InvalidOperationException("无效的映射操作");
+                if (!TryControl(item.GetString() ?? "", out var key) || !defaults.TryGetAction(key, out var value))
+                    throw new InvalidOperationException("无法重置该按键");
+                _settings = _settings.WithMappings(app, new Dictionary<ControllerControl, MappedAction> { [key] = value });
+            }
+            else _settings = app is null ? _settings.WithMappings(null, defaults.Mappings)
+                : _settings with { Overrides = _settings.Overrides.Remove(app) };
+            _beforeReset = (app, before);
+        }
+        else
+        {
+            var mappings = new Dictionary<ControllerControl, MappedAction>();
+            var values = payload.TryGetProperty("mappings", out var nested) ? nested : payload;
+            foreach (var property in values.EnumerateObject())
+            {
+                if (!TryControl(property.Name, out var control) ||
+                    !MappedActionCodec.TryParse(property.Value.GetString(), out var action))
+                    throw new InvalidOperationException("无效的按键或操作");
                 if (!MappingEngine.AllowsAction(control, action.Kind))
-                    throw new InvalidOperationException("连续轴仅可绑定移动、滚动或不执行操作");
+                    throw new InvalidOperationException("该按键不支持此操作");
                 if (action.Kind == MappedActionKind.KeyboardShortcut)
                     _ = KeyboardInputBuilder.Build(action.Shortcut!);
-                mappings.Add(new(control, action));
+                mappings[control] = action;
             }
+            _settings = _settings.WithMappings(app, mappings);
+            _beforeReset = null;
         }
-        var profile = _settings.GetProfile(agent).WithMappings(mappings);
-        var nextSettings = agent == AgentTarget.Codex
-            ? _settings with { Profile = profile }
-            : _settings with { DeepSeekHarnessProfile = profile };
-        _settings = nextSettings;
-        _stateDirty = true;
-        UpdateActiveProfile();
-        Interlocked.Increment(ref _configurationRevision);
-        QueueSettingsSave();
-    }
-
-    private static bool TryMappingAgent(JsonElement payload, out AgentTarget agent)
-    {
-        agent = AgentTarget.Codex;
-        return !payload.TryGetProperty("agent", out var value) ||
-            (Enum.TryParse(value.GetString(), true, out agent) && Enum.IsDefined(agent));
-    }
-
-    private void ResetMappings(JsonElement payload)
-    {
-        if (!TryMappingAgent(payload, out var agent)) return;
-        var defaults = agent == AgentTarget.Codex ? DefaultProfileFactory.Create() : DefaultProfileFactory.CreateDeepSeekHarness();
-        var profile = defaults;
-        if (payload.TryGetProperty("control", out var item))
-        {
-            if (!TryControl(item.GetString() ?? "", out var control) || !defaults.TryGetAction(control, out var action))
-                throw new InvalidOperationException("无法重置该按键");
-            profile = _settings.GetProfile(agent).WithMapping(control, action);
-        }
-        var nextSettings = agent == AgentTarget.Codex ? _settings with { Profile = profile }
-            : _settings with { DeepSeekHarnessProfile = profile };
-        _settings = nextSettings;
         _stateDirty = true;
         UpdateActiveProfile();
         Interlocked.Increment(ref _configurationRevision);
@@ -882,18 +855,13 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
 
     private void UpdateActiveProfile()
     {
-        var foreground = _foregroundAppService.GetForegroundAgent();
-        if (_foregroundAgent != foreground) _stateDirty = true;
-        _foregroundAgent = foreground;
-        var agent = _settings.CodexOnly
-            ? foreground ?? AgentTarget.Codex
-            : AgentTarget.Codex;
-        if (_activeAgent != agent) _stateDirty = true;
-        _activeAgent = agent;
-        var profile = _settings.GetProfile(agent);
-        if (ReferenceEquals(_runtimeProfile, profile)) return;
-        _runtime?.UpdateProfile(profile);
-        _runtimeProfile = profile;
+        var app = !_settings.Overrides.IsEmpty && _foregroundAppService.GetForegroundProcess() is { } process
+            && _settings.Overrides.TryGetKey(process, out var key) ? key : null;
+        if (_activeApp == app && ReferenceEquals(_runtimeSettings, _settings)) return;
+        _stateDirty = true;
+        _activeApp = app;
+        _runtimeSettings = _settings;
+        _runtime?.UpdateProfile(app is null ? _settings.Profile : _settings.Profile.WithMappings(_settings.Overrides[app]));
     }
 
     private RecentActionPayload? BuildRecentAction(RuntimeTickResult result)
@@ -903,7 +871,7 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
         {
             if (invocation.Input.Edge == InputEdge.Changed && MathF.Abs(invocation.Input.Value) < 0.001f) return null;
             return new(FormatControl(invocation.Input.Control), MappedActionCodec.Format(invocation.Action),
-                dispatch.Status.ToString().ToLowerInvariant(), dispatch.Message, _activeAgent, _settings.ControllerType);
+                dispatch.Status.ToString().ToLowerInvariant(), dispatch.Message, _settings.ControllerType);
         }
         var input = result.InputEvents.LastOrDefault(item => item.Edge != InputEdge.Released &&
             (item.Edge != InputEdge.Changed || MathF.Abs(item.Value) >= 0.001f));
@@ -915,15 +883,13 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
             "paused" => "映射已暂停，未执行操作",
             _ => "未绑定可执行操作",
         };
-        return new(FormatControl(input.Control), null, status, message, _activeAgent, _settings.ControllerType);
+        return new(FormatControl(input.Control), null, status, message, _settings.ControllerType);
     }
 
     private void RefreshIntegrations()
     {
         var timestamp = DateTimeOffset.UtcNow;
         _microphoneStatus = _audioInputDetector.Detect();
-        _deepSeekShortcuts = _deepSeekShortcutResolver.GetShortcuts();
-        _codexShortcuts = _codexShortcutResolver.GetShortcuts();
         ConfigureCodexHooks();
 
         _codexActivity = _codexActivityStore.ReadStatus(timestamp);
@@ -961,15 +927,9 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
 
         _nextIntegrationPoll = timestamp.Add(IntegrationPollInterval);
         var activity = _codexActivityStore.ReadStatus(timestamp);
-        var shortcuts = _deepSeekShortcutResolver.GetShortcuts();
-        var codexShortcuts = _codexShortcutResolver.GetShortcuts();
-        var shortcutsChanged = _deepSeekShortcuts is null || !_deepSeekShortcuts.SequenceEqual(shortcuts) ||
-            _codexShortcuts is null || !_codexShortcuts.SequenceEqual(codexShortcuts);
-        _deepSeekShortcuts = shortcuts;
-        _codexShortcuts = codexShortcuts;
         if (activity == _codexActivity)
         {
-            return shortcutsChanged;
+            return false;
         }
 
         _codexActivity = activity;
@@ -996,46 +956,28 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
 
     private RuntimeConfigurationPayload BuildConfiguration()
     {
-        var profile = _settings.GetProfile(_activeAgent);
-        if (!ReferenceEquals(_formattedProfile, profile))
-        {
-            _formattedMappings = profile.Mappings.ToDictionary(
-                pair => FormatControl(pair.Key),
-                pair => MappedActionCodec.Format(pair.Value));
-            _formattedProfile = profile;
-        }
-
         return new RuntimeConfigurationPayload(
             _settings.ControllerType,
             _settings.ActiveControllerIndex,
-            _settings.CodexOnly,
-            FormatShortcut(_settings.DictationShortcut),
             _settings.MouseSpeed * 3.5f,
             _settings.ScrollSpeed * 6.25f,
             _settings.DeadZone,
             _settings.StartWithWindows,
-            _formattedMappings,
+            FormatMappings(_settings.Profile.Mappings),
             _settings.CodexLightbarEnabled,
             _microphoneStatus,
             _codexHookStatus,
             _codexActivity,
             _rc901aStatus,
             BuildRc901aInputStatus(),
-            new Dictionary<string, IReadOnlyDictionary<string, string>>
-            {
-                ["codex"] = FormatMappings(_settings.Profile),
-                ["deepSeekHarness"] = FormatMappings(_settings.DeepSeekHarnessProfile),
-            },
-            _activeAgent,
-            new Dictionary<string, IReadOnlyList<AgentShortcutOption>>
-            {
-                ["codex"] = _codexShortcuts ??= _codexShortcutResolver.GetShortcuts(),
-                ["deepSeekHarness"] = _deepSeekShortcuts ??= _deepSeekShortcutResolver.GetShortcuts(),
-            }, Interlocked.Read(ref _configurationRevision), _foregroundAgent);
+            _settings.Overrides.ToDictionary(pair => pair.Key, pair => FormatMappings(pair.Value)),
+            _activeApp,
+            Interlocked.Read(ref _configurationRevision));
     }
 
-    private static IReadOnlyDictionary<string, string> FormatMappings(MappingProfile profile) =>
-        profile.Mappings.ToDictionary(pair => FormatControl(pair.Key), pair => MappedActionCodec.Format(pair.Value));
+    private static IReadOnlyDictionary<string, string> FormatMappings(
+        IReadOnlyDictionary<ControllerControl, MappedAction> mappings) =>
+        mappings.ToDictionary(pair => FormatControl(pair.Key), pair => MappedActionCodec.Format(pair.Value));
 
     private static bool TryControl(string name, out ControllerControl control)
     {
@@ -1045,22 +987,7 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
             "rightShoulder" => "RightBumper",
             _ => name,
         };
-        return Enum.TryParse(normalized, ignoreCase: true, out control);
-    }
-
-    private static KeyboardShortcut ParseShortcut(string text)
-    {
-        var parts = text.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (parts.Length == 0) return new KeyboardShortcut();
-        var modifiers = parts[..^1].Select(part => part.ToLowerInvariant() switch
-        {
-            "ctrl" or "control" => (KeyModifier?)KeyModifier.Control,
-            "shift" => KeyModifier.Shift,
-            "alt" => KeyModifier.Alt,
-            "win" or "windows" or "meta" => KeyModifier.Windows,
-            _ => null,
-        }).Where(modifier => modifier.HasValue).Select(modifier => modifier!.Value);
-        return new KeyboardShortcut(parts[^1], modifiers);
+        return Enum.TryParse(normalized, ignoreCase: true, out control) && Enum.IsDefined(control);
     }
 
     private static string FormatControl(ControllerControl control) => control switch
@@ -1069,17 +996,6 @@ public sealed class ControllerRuntimeService : IAsyncDisposable
         ControllerControl.RightBumper => "rightShoulder",
         _ => char.ToLowerInvariant(control.ToString()[0]) + control.ToString()[1..],
     };
-
-    private static string FormatShortcut(KeyboardShortcut shortcut) => string.Join(
-        "+",
-        shortcut.Modifiers.Select(modifier => modifier switch
-        {
-            KeyModifier.Control => "Ctrl",
-            KeyModifier.Shift => "Shift",
-            KeyModifier.Alt => "Alt",
-            KeyModifier.Windows => "Win",
-            _ => modifier.ToString(),
-        }).Append(shortcut.Key));
 
     private void SubscribeToRc901aInput()
     {

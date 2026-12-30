@@ -2,8 +2,8 @@
 
 <div align="center">
 
-**把 Xbox / PS5 手柄和 TCL 遥控器变成 Codex / DeepSeek Harness 的轻量控制器。**<br>
-**Turn Xbox / PS5 controllers and a TCL remote into lightweight controls for Codex / DeepSeek Harness.**
+**把 Xbox / PS5 手柄和 TCL 遥控器变成 Windows 应用的轻量控制器。**<br>
+**Turn Xbox / PS5 controllers and a TCL remote into lightweight controls for Windows apps.**
 
 [![CI](https://github.com/Mrjie7205/VibeController/actions/workflows/ci.yml/badge.svg)](https://github.com/Mrjie7205/VibeController/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Mrjie7205/VibeController)](https://github.com/Mrjie7205/VibeController/releases/latest)
@@ -19,20 +19,18 @@
 
 ## 简体中文
 
-VibeController 是一款面向 Windows 的开源桌面工具。它读取 Xbox Series X|S、PS5 DualSense 或 TCL BT_RC901A_B1 的输入，再将按键、摇杆和触控板转换为 Codex 操作、键盘快捷键或鼠标事件。它不会接管语音识别：听写仍由 Codex 桌面端和电脑麦克风完成。
+VibeController 是一款面向 Windows 的开源桌面工具。它读取 Xbox Series X|S、PS5 DualSense 或 TCL BT_RC901A_B1 的输入，再将按键、摇杆和触控板转换为 键盘快捷键、鼠标事件或窗口激活操作。它不会接管语音识别：听写仍由 Codex 桌面端和电脑麦克风完成。
 
 ### 功能亮点
 
 - 支持 Xbox Wireless Controller（XInput，控制器 1–4）和 PS5 DualSense（USB / 蓝牙 HID）。
 - 实验性支持 TCL BT_RC901A_B1：固件 `V1.0.192.6` 已完成 22 个非电源键实机验收，默认自动识别；高级学习模式用于兼容其他固件。
-- Codex 与 DeepSeek Harness 的应用操作在启动时读取当前快捷键，配置变化后自动同步；映射页单独显示当前键位与来源。
-- 支持听写、发送、命令菜单、任务/最近任务/标签页切换和推理强度调节。
+- 一套全局映射，可按前台进程覆盖个别按键。支持录制单键和组合键，以及激活正在运行的窗口。
 - 左摇杆移动鼠标，扳机键点击；DualSense 触控板移动鼠标，按下执行左键单击。
 - Xbox 与 DualSense 摇杆都按运行帧持续输出，按住移动时不会因 HID 报告抖动阈值而断续。
 - 右摇杆模拟方向键，可按住连续移动输入框光标。
 - 设置页可检查 Windows 默认录音端点，并提示 DualSense 麦克风是否实际暴露给系统。
 - 可选的 Codex Hook 状态桥接：DualSense 灯条用蓝色、琥珀色和绿色表示工作中、等待操作和已完成。
-- Input map 可分别配置 Codex 与 DeepSeek Harness；前台限定模式自动使用对应应用的映射，关闭“仅在目标应用前台时执行”后全局使用 Codex 映射。
 - 本地 JSON 配置、系统托盘、自动重连和开机启动选项。
 
 ### TCL RC901A 实验性支持
@@ -58,32 +56,17 @@ Windows 可能为该遥控器显示“驱动程序错误”。已确认这是 Wi
 3. 完整解压 ZIP，不要直接在压缩包内运行。
 4. 在 Windows 中通过蓝牙、USB 或 Xbox Wireless Adapter 连接手柄。
 5. 运行 `VibeController.App.exe`，在“设置”中选择 Xbox 或 PS5，再用“测试输入”确认按键。TCL RC901A 当前需从源码构建实验分支。
-6. 启动 Codex；按 Menu / Options 激活窗口，退出测试模式后即可执行映射。
+6. 退出测试模式前，先确认映射的适用范围。下文描述当前源码，旧版发行包请参阅随附说明。
 
 当前二进制尚未进行代码签名，因此 Windows SmartScreen 可能显示警告。请只从本仓库 Release 下载并核对 SHA-256。
 
-### Agent 映射
+### 全局映射与应用覆盖
 
-当前源码支持 DeepSeek Harness 独立桌面应用。在 Input map 的“配置 Agent”中选择应用，直接修改该应用的按键映射；恢复默认仅影响所选 Agent。修改即生效并自动保存，无需再点击保存按钮。
+全局按键会作用于任意前台窗口。选择按键，直接录入单键或组合键，或选择鼠标操作、激活窗口、不执行操作。录制期间临时捕获键盘，按 Esc 取消。修改即时生效并自动保存。语音热键需要和听写软件中设置的按键一致；本工具不读取或跟踪其他应用的快捷键。
 
-两个 Agent 使用相同的配置流程：下拉菜单只选择操作名称，当前生效的快捷键及默认、自定义或固定来源单独显示。启动时读取应用设置，配置变化后自动同步，无需手动刷新。修改后立即应用，后台合并保存；正常操作不显示保存流程，只有真实异常才提示。关闭应用时会完成待写入的设置。
+只想在某个应用里改变一个按键时，点击“添加应用”，输入任务管理器中的进程名（例如 `notepad.exe`），再修改该键。未覆盖的按键继续跟随全局设置。“不执行操作”只在该应用中禁用此键，“恢复全局”则删除覆盖。只在特定应用生效的快捷键，可先在全局设为“不执行操作”。[默认映射](src/VibeController.Core/Mapping/DefaultProfileFactory.cs)和[输入限制](src/VibeController.Core/Mapping/MappingEngine.cs)以源码为准。
 
-连续轴采用固定的移动、滚动和不执行选项，具体规则见 [MappingEngine](src/VibeController.Core/Mapping/MappingEngine.cs)。状态页区分可执行、等待目标应用、测试和暂停，最近记录来自实际输入及派发结果。重置可以作用于当前按键或所选 Agent 的全部映射，并提供一次撤销；重复绑定作为说明，不视为禁止使用的冲突。
-
-状态页用于确认设备与执行状态，映射页只编辑操作和键位，设置页集中管理设备与偏好。映射编辑器随内容展开，长按键列表独立滚动；设置中的说明和高级诊断按需展开，收到新诊断数据不会自动打开面板。
-
-常用操作与键位读取见 [CodexShortcutResolver](src/VibeController.Infrastructure/Windows/CodexShortcutResolver.cs)、[DeepSeekShortcutResolver](src/VibeController.Infrastructure/Windows/DeepSeekShortcutResolver.cs)；DSH 命令目录以 [DeepSeekShortcutCatalog](src/VibeController.Infrastructure/Windows/DeepSeekShortcutCatalog.cs) 为准。手柄默认映射见 [DefaultProfileFactory](src/VibeController.Core/Mapping/DefaultProfileFactory.cs)，前台识别见 [窗口服务](src/VibeController.Infrastructure/Windows/CodexWindowService.cs)。既有映射保留。
-
-### Codex 快捷键自动同步
-
-当映射选择的是 Codex 内置操作时，VibeController 会在该操作首次使用时读取：
-
-- `$CODEX_HOME\keybindings.json`；或
-- 未设置 `CODEX_HOME` 时的 `%USERPROFILE%\.codex\keybindings.json`。
-
-用户自定义绑定优先于 Codex 默认绑定；文件改变后会自动重新读取。如果 Codex 中明确取消了某项绑定、该操作没有默认快捷键，或快捷键格式暂不支持，VibeController 会在界面显示错误，而不会发送一个过时的固定按键。
-
-Codex 当前通常未给“切换听写”和“提高/降低推理强度”分配默认快捷键。第一次使用这些动作前，请在 **Codex → 设置 → 键盘快捷键** 中为它们设置普通组合键。其他用户可以使用不同组合键，无需在 VibeController 里重复配置。
+升级时，[迁移逻辑](src/VibeController.Infrastructure/Settings/JsonSettingsStore.cs)保留旧全局配置，或将原先受前台限制的按键放在对应进程下。原有应用命令按已知默认键转换；无已知键位的命令回退到基础映射。请检查原先在客户端自定义的快捷键并重新录入，尤其是听写与推理强度。
 
 ### 听写麦克风与 DualSense 状态灯
 
@@ -100,26 +83,6 @@ Codex 当前通常未给“切换听写”和“提高/降低推理强度”分�
 
 首次触发非托管 Hook 时，Codex 可能要求信任配置。关闭该开关会只移除 VibeController 自己的处理器，不改动其他 Hook。Hook 状态文件只保存会话 ID、工作目录、状态和时间戳，不保存提示词、回复或工具输入输出。
 
-### 默认映射
-
-| Xbox | PS5 | 输出 / Codex 功能 |
-| --- | --- | --- |
-| X | □ 方块 | 切换听写（读取 Codex 当前绑定） |
-| A | × 叉 | 发送消息（读取 `composer.submit`，默认 `Enter`） |
-| B | ○ 圆圈 | `Backspace`，删除上一个字符 |
-| Y | △ 三角 | 打开命令菜单（读取 Codex 当前绑定） |
-| Menu | Options | 激活正在运行的 Codex 窗口 |
-| LB / RB | L1 / R1 | 上一个任务 / 下一个任务（读取 Codex 当前绑定） |
-| 十字键 ← / → | 十字键 ← / → | 降低 / 提高推理强度（读取 Codex 当前绑定） |
-| 十字键 ↑ / ↓ | 十字键 ↑ / ↓ | 键盘 `ArrowUp` / `ArrowDown` |
-| 右摇杆 | 右摇杆 | 键盘四方向键，按住自动重复 |
-| 左摇杆 | 左摇杆 | 移动鼠标光标 |
-| RT / LT | R2 / L2 | 鼠标左键 / 右键单击 |
-| — | 触控板滑动 / 按下 | 移动鼠标 / 鼠标左键单击 |
-| View、L3、R3 | Create、L3、R3 | 默认未分配，可在映射页选择动作 |
-
-“上一个/下一个最近查看的任务”和“上一个/下一个标签页”也在映射动作列表中，但默认不占用手柄按键。
-
 ### 工作原理
 
 ```text
@@ -127,9 +90,7 @@ Xbox XInput / DualSense HID / RC901A exact-device driver
           ↓
 统一的手柄输入事件
           ↓
-可编辑映射 + Codex 快捷键解析
-          ↓
-Codex 前台安全检查
+前台进程覆盖 → 未覆盖时使用全局映射
           ↓
 Windows 键盘 / 鼠标 / 窗口操作
 ```
@@ -177,20 +138,19 @@ powershell -ExecutionPolicy Bypass -File .\scripts\smoke-test-release.ps1 -Versi
 
 ## English
 
-VibeController is an open-source Windows desktop utility that turns input from Xbox Series X|S, PS5 DualSense, or TCL BT_RC901A_B1 into Codex actions, keyboard shortcuts, and mouse events. It does not perform speech recognition itself: dictation remains entirely inside the Codex desktop app and uses your computer's microphone.
+VibeController is an open-source Windows desktop utility that turns input from Xbox Series X|S, PS5 DualSense, or TCL BT_RC901A_B1 into keyboard shortcuts, mouse events, and window activation. It does not perform speech recognition itself: dictation remains entirely inside the Codex desktop app and uses your computer's microphone.
 
 ### Highlights
 
 - Xbox Wireless Controller support through XInput (controller slots 1–4).
 - PS5 DualSense support through native Windows USB/Bluetooth HID, including the touchpad.
 - Experimental TCL BT_RC901A_B1 support with a hardware-verified 22-button profile for firmware `V1.0.192.6`; advanced learning remains available for other firmware.
-- Codex and DeepSeek Harness actions load their current shortcuts at startup and follow configuration changes automatically. Operation names and effective keys are displayed separately.
-- Dictation, submit, command menu, thread/recent-thread/tab navigation, and reasoning-effort actions.
+- Record a key or combination, bind a mouse action, or focus an existing window. One global mapping supports per-process overrides.
 - Left stick mouse movement, trigger clicks, right-stick arrow-key repeat, and DualSense touchpad mouse control.
 - Continuous per-frame stick output for both Xbox and DualSense, avoiding choppy held movement caused by HID jitter thresholds.
 - A read-only Settings check for the Windows default recording endpoint and whether a DualSense microphone endpoint is actually exposed.
 - Optional Codex Hook status bridging to the DualSense lightbar: blue for working, amber for attention, and green for completion.
-- Codex-foreground guard by default, plus pause and non-injecting input-test modes.
+- Pause and non-injecting input-test modes.
 - Local JSON settings, system tray behavior, device reconnect, and optional start with Windows.
 
 ### Experimental TCL RC901A support
@@ -212,15 +172,17 @@ Requirements: Windows 10 22H2 or Windows 11, x64. The release is self-contained 
 3. Extract the complete archive; do not run the app from inside the ZIP.
 4. Pair or connect the controller through Bluetooth, USB, or Xbox Wireless Adapter.
 5. Run `VibeController.App.exe`, choose Xbox or PS5 in Settings, and confirm inputs in Test Input mode. TCL RC901A currently requires a source build of the experimental branch.
-6. Start Codex. Use Menu / Options to focus it, exit Test Input mode, and use the mappings.
+6. Review the mapping scope before leaving Test Input. The following sections describe current source; for older releases see the bundled instructions.
 
 The v1.1.0 binaries are currently unsigned, so Windows SmartScreen may warn. Download only from this repository's Release page and verify the SHA-256 checksum.
 
-### Codex shortcut synchronization
+### Global mapping and app overrides
 
-Changes apply immediately and persist automatically in the background. Select an agent and an operation in Input map; the effective shortcut and its source appear separately from the operation menu. Both agents load shortcuts at startup and follow configuration changes automatically. Custom application bindings override defaults. See [CodexShortcutResolver](src/VibeController.Infrastructure/Windows/CodexShortcutResolver.cs) and [DeepSeekShortcutResolver](src/VibeController.Infrastructure/Windows/DeepSeekShortcutResolver.cs) for the authoritative configuration entry points.
+Global bindings apply to every foreground window. Record a key or combination directly (Esc cancels), pick a mouse action, focus a running process, or select None. Changes apply and save automatically. Match your voice shortcut to your dictation software; VibeController does not read or track other apps’ shortcuts.
 
-If an action is explicitly unbound, has no Codex default, or uses an unsupported accelerator format, VibeController reports the problem instead of injecting a stale fallback. Codex commonly has no default binding for **Toggle Dictation** or **Increase/Decrease Reasoning Effort**; bind those actions once under **Codex → Settings → Keyboard Shortcuts**. Each user may choose different combinations.
+To change one binding in a specific application, add its process name (e.g. `notepad.exe`) and edit that key. All other keys inherit the [global mapping](src/VibeController.Core/Mapping/DefaultProfileFactory.cs). None disables a key in that app; restoring inheritance removes the override. For app-only actions, leave the global key unassigned.
+
+[Migration](src/VibeController.Infrastructure/Settings/JsonSettingsStore.cs) retains global bindings or scopes previously guarded bindings to the corresponding process. Legacy commands use known default shortcuts or fall back to the base mapping. Review and re-record client-specific custom shortcuts, especially dictation and reasoning controls.
 
 ### Dictation microphone and DualSense status light
 
@@ -237,31 +199,11 @@ The “Dictation & status light” card in Settings reports the current Windows 
 
 Codex may ask you to trust a non-managed Hook the first time it runs. Turning the option off removes only VibeController's handlers. The bridge state stores only session ID, working directory, state, and timestamp—never prompts, responses, or tool input/output.
 
-### Default mappings
-
-| Xbox | PS5 | Output / Codex action |
-| --- | --- | --- |
-| X | Square □ | Toggle dictation (current Codex binding) |
-| A | Cross × | Submit (`composer.submit`; `Enter` by default) |
-| B | Circle ○ | `Backspace` |
-| Y | Triangle △ | Open command menu (current Codex binding) |
-| Menu | Options | Focus the running Codex window |
-| LB / RB | L1 / R1 | Previous / next thread (current Codex binding) |
-| D-pad ← / → | D-pad ← / → | Decrease / increase reasoning effort (current Codex binding) |
-| D-pad ↑ / ↓ | D-pad ↑ / ↓ | Keyboard `ArrowUp` / `ArrowDown` |
-| Right stick | Right stick | Four arrow keys with hold-to-repeat |
-| Left stick | Left stick | Move the mouse pointer |
-| RT / LT | R2 / L2 | Left / right mouse click |
-| — | Touchpad move / press | Move mouse / left click |
-| View, L3, R3 | Create, L3, R3 | Unassigned by default |
-
-Previous/next recently viewed thread and previous/next tab are also available in the action picker without occupying a default controller button.
-
 ### How it works, privacy, and safety
 
-VibeController normalizes XInput/HID reports, applies the editable mapping, resolves Codex shortcuts, checks the foreground-window policy, and injects ordinary Windows keyboard/mouse input. It does not use a private Codex API.
+VibeController normalizes XInput/HID reports, checks for overrides by foreground process, falls back to the global mapping, and injects ordinary Windows keyboard/mouse input. It does not use a private Codex API.
 
-Settings stay in `%LOCALAPPDATA%\VibeController\settings.json`. VibeController only enumerates recording-endpoint names; it does not open the microphone, record audio, or read/store Codex conversation text. It installs the Codex Hook only after the user explicitly enables the status-light option. The default foreground guard prevents accidental input into other apps; global mode is available but should be used deliberately.
+Settings stay in `%LOCALAPPDATA%\VibeController\settings.json`. VibeController only enumerates recording-endpoint names; it does not open the microphone, record audio, or read/store Codex conversation text. It installs the Codex Hook only after the user explicitly enables the status-light option.
 
 ### Build from source
 

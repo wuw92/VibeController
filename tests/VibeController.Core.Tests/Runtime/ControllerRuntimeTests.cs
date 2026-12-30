@@ -14,8 +14,6 @@ public sealed class ControllerRuntimeTests
         TestMode: false,
         DeadZone: 0.12f,
         ActionOptions: new ActionExecutionOptions(
-            CodexOnly: true,
-            DictationShortcut: new KeyboardShortcut("D", [KeyModifier.Control, KeyModifier.Shift]),
             MouseSpeed: 14f,
             ScrollSpeed: 8f));
 
@@ -35,7 +33,7 @@ public sealed class ControllerRuntimeTests
         var second = await runtime.TickAsync(Options, DateTimeOffset.UnixEpoch.AddMilliseconds(16));
         var third = await runtime.TickAsync(Options, DateTimeOffset.UnixEpoch.AddMilliseconds(32));
 
-        Assert.Equal(MappedActionKind.CodexDictation, Assert.Single(executor.Invocations).Action.Kind);
+        Assert.Equal(MappedActionKind.KeyboardShortcut, Assert.Single(executor.Invocations).Action.Kind);
         Assert.Single(first.InputEvents);
         Assert.Empty(second.InputEvents);
         Assert.Single(third.InputEvents);
@@ -260,11 +258,11 @@ public sealed class ControllerRuntimeTests
         var original = DefaultProfileFactory.Create();
         var updated = original.WithMappings(
         [
-            new(ControllerControl.A, new MappedAction(MappedActionKind.Cancel)),
+            new(ControllerControl.A, new MappedAction(MappedActionKind.MouseRightClick)),
             new(ControllerControl.DPadUp,
                 new MappedAction(MappedActionKind.KeyboardShortcut, new KeyboardShortcut("ArrowDown"))),
         ]);
-        Assert.Equal(MappedActionKind.Send, original.Mappings[ControllerControl.A].Kind);
+        Assert.Equal(MappedActionKind.KeyboardShortcut, original.Mappings[ControllerControl.A].Kind);
         Assert.Equal("ArrowUp", original.Mappings[ControllerControl.DPadUp].Shortcut?.Key);
         Assert.Equal(original.Mappings[ControllerControl.X], updated.Mappings[ControllerControl.X]);
         runtime.UpdateProfile(updated);
@@ -275,7 +273,7 @@ public sealed class ControllerRuntimeTests
         Assert.Equal(InputEdge.Repeated, repeated.Edge);
         Assert.Equal(ControllerControl.DPadUp, repeated.Control);
         Assert.Equal("ArrowDown", executor.Invocations[^1].Action.Shortcut?.Key);
-        Assert.DoesNotContain(executor.Invocations, item => item.Action.Kind == MappedActionKind.Cancel);
+        Assert.DoesNotContain(executor.Invocations, item => item.Action.Kind == MappedActionKind.MouseRightClick);
     }
 
     [Fact]
@@ -314,7 +312,7 @@ public sealed class ControllerRuntimeTests
         IControllerAdapter adapter,
         IActionExecutor executor)
     {
-        var dispatcher = new ActionDispatcher(new AlwaysCodexForeground(), executor);
+        var dispatcher = new ActionDispatcher(executor);
         return new ControllerRuntime(adapter, dispatcher, DefaultProfileFactory.Create());
     }
 
@@ -346,11 +344,6 @@ public sealed class ControllerRuntimeTests
             float deadZone) => ControllerReadResult.Disconnected(controllerIndex);
 
         public void Dispose() => IsDisposed = true;
-    }
-
-    private sealed class AlwaysCodexForeground : IForegroundAppService
-    {
-        public bool IsCodexForeground() => true;
     }
 
     private sealed class RecordingExecutor : IActionExecutor

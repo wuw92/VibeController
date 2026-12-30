@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using VibeController.Core.Devices;
 using VibeController.Core.Domain;
 using VibeController.Core.Mapping;
@@ -11,11 +12,6 @@ public sealed record AppSettings
     public int ActiveControllerIndex { get; init; }
 
     public bool MappingEnabled { get; init; }
-
-    public bool CodexOnly { get; init; }
-
-    public KeyboardShortcut DictationShortcut { get; init; } =
-        new("F12", [KeyModifier.Control, KeyModifier.Alt, KeyModifier.Shift]);
 
     public float MouseSpeed { get; init; }
 
@@ -33,10 +29,34 @@ public sealed record AppSettings
 
     public MappingProfile Profile { get; init; } = DefaultProfileFactory.Create();
 
-    public MappingProfile DeepSeekHarnessProfile { get; init; } = DefaultProfileFactory.CreateDeepSeekHarness();
+    public ImmutableDictionary<string, ImmutableDictionary<ControllerControl, MappedAction>> Overrides { get; init; }
+        = ImmutableDictionary.Create<string, ImmutableDictionary<ControllerControl, MappedAction>>(StringComparer.OrdinalIgnoreCase);
 
-    public MappingProfile GetProfile(AgentTarget agent) => agent == AgentTarget.DeepSeekHarness
-        ? DeepSeekHarnessProfile : Profile;
+    public AppSettings WithMappings(string? app, IReadOnlyDictionary<ControllerControl, MappedAction> changes)
+    {
+        var profile = app is null ? Profile.WithMappings(changes) : Profile;
+        var overrides = Overrides;
+        if (app is not null)
+        {
+            var current = overrides.GetValueOrDefault(app) ?? ImmutableDictionary<ControllerControl, MappedAction>.Empty;
+            overrides = overrides.SetItem(app, current.SetItems(changes));
+        }
+        foreach (var (name, bindings) in overrides)
+        {
+            var diff = bindings.RemoveRange(bindings.Keys.Where(key =>
+                profile.TryGetAction(key, out var inherited) &&
+                SameBinding(inherited, bindings[key])));
+            overrides = diff.IsEmpty ? overrides.Remove(name) : overrides.SetItem(name, diff);
+        }
+        return this with { Profile = profile, Overrides = overrides };
+    }
+
+    private static bool SameBinding(MappedAction left, MappedAction right) =>
+        left.Kind == right.Kind && left.ProcessName == right.ProcessName &&
+        (left.Shortcut == right.Shortcut ||
+         left.Shortcut is { } a && right.Shortcut is { } b &&
+         string.Equals(a.Key, b.Key, StringComparison.OrdinalIgnoreCase) && a.SecondKey == b.SecondKey &&
+         a.Modifiers.Order().SequenceEqual(b.Modifiers.Order()));
 
     public IReadOnlyList<Rc901aInputBinding> Rc901aLearnedBindings { get; init; } = [];
 
@@ -45,7 +65,6 @@ public sealed record AppSettings
         ControllerType = ControllerType.Xbox,
         ActiveControllerIndex = 0,
         MappingEnabled = true,
-        CodexOnly = true,
         MouseSpeed = 14f,
         ScrollSpeed = 8f,
         DeadZone = 0.12f,
@@ -53,6 +72,5 @@ public sealed record AppSettings
         RepeatIntervalMilliseconds = 90,
         StartWithWindows = false,
         CodexLightbarEnabled = false,
-        Profile = DefaultProfileFactory.Create(),
     };
 }

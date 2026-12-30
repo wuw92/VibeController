@@ -9,7 +9,7 @@ describe("AppBridge", () => {
       addEventListener: (_, listener) => { listeners.add(listener); },
       removeEventListener: (_, listener) => { listeners.delete(listener); },
     });
-    const pending = bridge.request("updateMapping", { x: "send" });
+    const pending = bridge.request("updateMapping", { x: "shortcut:Enter" });
     const requestId = postMessage.mock.calls[0][0].requestId;
     const reply = { requestId, succeeded: true, configuration: {}, error: null };
     listeners.forEach((listener) => listener(new MessageEvent("message", { data: {

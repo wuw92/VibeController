@@ -4,22 +4,7 @@ namespace VibeController.Core.Domain;
 
 public enum MappedActionKind
 {
-    ActivateCodex,
-    CodexDictation,
-    Send,
-    Cancel,
-    CommandPalette,
-    PreviousChat,
-    NextChat,
-    PreviousRecentThread,
-    NextRecentThread,
-    PreviousTab,
-    NextTab,
-    // Legacy values retained only so older settings files can be migrated.
-    PreviousModel,
-    NextModel,
-    IncreaseReasoning,
-    DecreaseReasoning,
+    ActivateWindow,
     KeyboardShortcut,
     MouseMove,
     MouseLeftClick,
@@ -28,8 +13,6 @@ public enum MappedActionKind
     MouseScrollUp,
     MouseScrollDown,
     None,
-    ActivateDeepSeekHarness,
-    DeepSeekCommand,
 }
 
 public enum KeyModifier
@@ -62,4 +45,4 @@ public sealed record KeyboardShortcut
 public sealed record MappedAction(
     MappedActionKind Kind,
     KeyboardShortcut? Shortcut = null,
-    string? CommandId = null);
+    string? ProcessName = null);

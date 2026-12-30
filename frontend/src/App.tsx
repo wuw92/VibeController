@@ -92,7 +92,7 @@ export default function App() {
           onCancelRc901aLearning={(sessionId) => appBridge.send("cancelRc901aLearning", { sessionId })}
           onResetRc901aLearnedBindings={() => appBridge.send("resetRc901aLearnedBindings", {})}
           onCopyDiagnostics={() => {
-            void navigator.clipboard?.writeText(JSON.stringify({ version: "0.1.0", runtime: state }, null, 2));
+            void navigator.clipboard?.writeText(JSON.stringify({ version: "1.2.0", runtime: state }, null, 2));
             appBridge.send("requestState", { copyDiagnostics: true });
           }}
         />
